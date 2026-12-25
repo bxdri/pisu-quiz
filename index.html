@@ -1,0 +1,2375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bac Geo Studio — Calm Geography Exam Prep</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #162033;
+      --elevated: #1e293b;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --sky: #38bdf8;
+      --try-1: #22c55e;
+      --try-2: #eab308;
+      --try-3: #f97316;
+      --try-fail: #ef4444;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0; padding: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    body.lock-scroll { height: 100dvh; overflow: hidden; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .card-2 {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    .glass {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Map styling */
+    #map-viewport {
+      background: radial-gradient(circle at 50% 45%, #121c33 0%, #0b1120 70%, #070b14 100%);
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    #map-svg { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    .terrain-bg {
+      fill: #0f172a;
+      stroke: #1e293b;
+      stroke-width: 0.55px;
+      pointer-events: none;
+    }
+
+    .country-shape {
+      fill: #273549;
+      stroke: #475569;
+      stroke-width: 0.72px;
+      transition: fill 0.2s ease, stroke 0.2s ease, filter 0.2s ease;
+    }
+
+    .country-shape.interactive { cursor: pointer; }
+    .country-shape.interactive:hover { filter: brightness(1.18); }
+
+    .country-shape.active-target {
+      fill: #38bdf8 !important;
+      stroke: #e0f2fe !important;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.7));
+      animation: targetPulse 2.1s ease-in-out infinite;
+    }
+
+    @keyframes targetPulse {
+      0%, 100% { fill: #38bdf8; }
+      50% { fill: #7dd3fc; }
+    }
+
+    .micro-marker {
+      fill: #273549;
+      stroke: #0b1120;
+      stroke-width: 1.5px;
+      cursor: pointer;
+      transition: fill 0.2s ease, stroke 0.2s ease;
+    }
+
+    .micro-marker.active-target {
+      fill: #38bdf8 !important;
+      stroke: #e0f2fe !important;
+      filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.9));
+    }
+
+    .cyprus-halo {
+      fill: none;
+      stroke: rgba(56, 189, 248, 0.42);
+      stroke-width: 1.25px;
+      stroke-dasharray: 3 3;
+      pointer-events: none;
+    }
+
+    .cyprus-halo.active-halo {
+      stroke: rgba(125, 211, 252, 0.95);
+      stroke-width: 1.8px;
+      stroke-dasharray: none;
+    }
+
+    .radar-ring {
+      fill: none;
+      stroke: #38bdf8;
+      stroke-width: 2px;
+      pointer-events: none;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: radarExpand 1.75s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+
+    @keyframes radarExpand {
+      0% { transform: scale(0.75); opacity: 0.95; }
+      100% { transform: scale(2.8); opacity: 0; }
+    }
+
+    @keyframes shakeX {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .shake { animation: shakeX 0.32s ease; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 38px; height: 38px;
+      border: 3px solid rgba(56, 189, 248, 0.2);
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: spin 0.78s linear infinite;
+    }
+
+    .thin-scroll::-webkit-scrollbar { width: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.3); }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.45); border-radius: 999px; }
+
+    .seg-active {
+      background: rgba(99, 102, 241, 0.22);
+      color: #c7d2fe;
+      border-color: rgba(99, 102, 241, 0.45);
+    }
+
+    .chip {
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(30, 41, 59, 0.65);
+      color: #cbd5e1;
+      transition: all 0.16s ease;
+    }
+    .chip:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      background: rgba(56, 189, 248, 0.14);
+    }
+
+    /* Prevent iOS zoom on inputs */
+    input[type="text"], input[type="number"] { font-size: 16px; }
+  </style>
+</head>
+<body class="flex flex-col">
+
+  <!-- ===================================================================== -->
+  <!-- COMPACT TOP NAVIGATION BAR                                            -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-30 shrink-0 bg-slate-950/90 border-b border-slate-800/80 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <!-- Brand / Home -->
+      <button id="nav-home" type="button" class="flex items-center gap-2.5 group focus:outline-none">
+        <span class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-sky-400 flex items-center justify-center shadow-[0_0_16px_rgba(99,102,241,0.35)]">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        </span>
+        <div class="text-left leading-tight">
+          <div class="text-sm sm:text-base font-extrabold tracking-tight text-slate-100 group-hover:text-sky-300 transition-colors">Bac Geo Studio</div>
+          <div id="nav-subtitle" class="text-[10px] font-medium text-slate-400 hidden sm:block">Proba E. d · Geografie</div>
+        </div>
+      </button>
+
+      <!-- Active round indicator (hidden on hub) -->
+      <div id="nav-round-info" class="hidden md:flex items-center gap-2 text-xs font-semibold text-slate-300 truncate max-w-[340px]">
+        <span id="nav-round-title" class="truncate"></span>
+      </div>
+
+      <!-- Right Controls: EN/RO, Sound, Settings -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center bg-slate-900 border border-slate-700/70 rounded-xl p-0.5 text-[11px] font-bold" role="group" aria-label="Display language">
+          <button id="lang-en" type="button" class="seg-active px-2 py-1 rounded-lg border border-transparent transition-all">EN</button>
+          <button id="lang-ro" type="button" class="px-2 py-1 rounded-lg border border-transparent text-slate-400 hover:text-slate-200 transition-all">RO</button>
+        </div>
+
+        <button id="btn-sound" type="button" class="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-900 border border-slate-700/70 text-slate-400 hover:text-slate-100 transition-colors" title="Toggle sound">
+          <svg id="icon-sound-off" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          <svg id="icon-sound-on" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+
+        <button id="btn-settings" type="button" class="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-900 border border-slate-700/70 text-slate-400 hover:text-slate-100 transition-colors" title="Settings">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Segmented Real-time Color Progress Bar (only visible during active round) -->
+    <div id="round-progress-bar" class="hidden w-full h-1 bg-slate-900 flex overflow-hidden">
+      <div id="bar-1" class="h-full bg-[#22c55e] transition-all duration-300" style="width:0%"></div>
+      <div id="bar-2" class="h-full bg-[#eab308] transition-all duration-300" style="width:0%"></div>
+      <div id="bar-3" class="h-full bg-[#f97316] transition-all duration-300" style="width:0%"></div>
+      <div id="bar-fail" class="h-full bg-[#ef4444] transition-all duration-300" style="width:0%"></div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: GUIDED HOME HUB                                               -->
+  <!-- ===================================================================== -->
+  <section id="view-hub" class="flex-1 overflow-y-auto">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-7">
+
+      <!-- HERO CARD: RECOMMENDED NEXT -->
+      <div class="relative overflow-hidden rounded-3xl p-5 sm:p-7 card-2 shadow-[0_18px_50px_rgba(0,0,0,0.35)]">
+        <div class="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-indigo-500/15 blur-3xl"></div>
+        <div class="pointer-events-none absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-sky-500/10 blur-3xl"></div>
+
+        <div class="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div class="space-y-2.5 max-w-2xl">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="hero-pill" class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/35">
+                RECOMMENDED NEXT · ~3 MIN
+              </span>
+              <span id="hero-exam-tag" class="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-slate-800/90 text-slate-300 border border-slate-700/70">
+                Subiectul I.A–C
+              </span>
+              <span id="hero-refresher-tag" class="hidden text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">
+                Refresher
+              </span>
+            </div>
+
+            <h1 id="hero-title" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-100">
+              Europe Countries · Western &amp; Northern
+            </h1>
+            <p id="hero-note" class="text-sm text-slate-300/90 leading-relaxed">
+              Short, calm rounds build momentum fast. Answer on the 1st try twice across separate rounds to master an item.
+            </p>
+
+            <div class="pt-1 flex items-center gap-3 max-w-md">
+              <div class="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div id="hero-progress-fill" class="h-full bg-gradient-to-r from-indigo-500 to-sky-400 transition-all duration-500" style="width:0%"></div>
+              </div>
+              <span id="hero-progress-text" class="text-xs font-bold text-slate-300 tabular-nums whitespace-nowrap">0 / 12 mastered</span>
+            </div>
+          </div>
+
+          <div class="flex flex-col items-stretch sm:items-end gap-2 shrink-0">
+            <button id="hero-start-btn" type="button" class="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-sky-500 hover:from-indigo-400 hover:to-sky-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm sm:text-base shadow-[0_8px_28px_rgba(99,102,241,0.35)] transition-all whitespace-nowrap">
+              Start Round →
+            </button>
+            <span id="hero-meta" class="text-[11px] font-medium text-slate-400 text-center sm:text-right">12 items · 3 tries each</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUIET FOCUS REVIEW BAR (only shown when totalWeak > 0) -->
+      <div id="weak-bar" class="hidden rounded-2xl px-4 py-3 bg-amber-500/10 border border-amber-400/25 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 text-sm">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+          <span id="weak-bar-text" class="font-semibold text-amber-200">You have saved weak spots ready for a quick review.</span>
+        </div>
+        <button id="btn-review-weak" type="button" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors whitespace-nowrap">
+          Review Weak Spots
+        </button>
+      </div>
+
+      <!-- EXPLORE ANY MODE GRID -->
+      <div class="space-y-4">
+        <div class="flex items-end justify-between gap-3">
+          <div>
+            <h2 id="hub-grid-title" class="text-lg font-extrabold text-slate-100">Explore Any Mode</h2>
+            <p id="hub-grid-sub" class="text-xs text-slate-400 mt-0.5">No locked stages — jump into any live module whenever you want.</p>
+          </div>
+          <span id="hub-pool-badge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700/70 text-slate-300 whitespace-nowrap">Pool: All 47</span>
+        </div>
+
+        <div id="hub-stages-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: MAP ENGINE (Stages 1, 2, 4)                                   -->
+  <!-- ===================================================================== -->
+  <section id="view-map" class="hidden flex-1 flex flex-col min-h-0">
+    <main id="map-viewport">
+      <svg id="map-svg"></svg>
+
+      <!-- Zoom / Reset / Auto-Zoom Stack -->
+      <div class="absolute right-3 top-3 z-20 flex flex-col gap-1.5">
+        <button id="zoom-in" type="button" class="glass w-9 h-9 rounded-xl flex items-center justify-center text-slate-200 hover:text-sky-300 text-lg font-bold" title="Zoom in">+</button>
+        <button id="zoom-out" type="button" class="glass w-9 h-9 rounded-xl flex items-center justify-center text-slate-200 hover:text-sky-300 text-lg font-bold" title="Zoom out">&minus;</button>
+        <button id="zoom-reset" type="button" class="glass w-9 h-9 rounded-xl flex items-center justify-center text-slate-300 hover:text-sky-300" title="Reset view">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+        <button id="btn-autozoom" type="button" class="glass px-2 py-1.5 rounded-xl flex flex-col items-center text-[10px] font-bold text-slate-400 hover:text-slate-200" title="Auto-zoom to active target">
+          <span>AUTO</span>
+          <span id="autozoom-dot" class="mt-1 w-1.5 h-1.5 rounded-full bg-slate-600"></span>
+        </button>
+      </div>
+
+      <!-- Compact Counters (Top-Left) -->
+      <div class="absolute left-3 top-3 z-20 glass px-3 py-1.5 rounded-full flex items-center gap-2.5 text-[11px] font-bold tabular-nums">
+        <span class="flex items-center gap-1 text-emerald-400"><span class="w-2 h-2 rounded-full bg-[#22c55e]"></span><span id="map-c1">0</span></span>
+        <span class="flex items-center gap-1 text-yellow-400"><span class="w-2 h-2 rounded-full bg-[#eab308]"></span><span id="map-c2">0</span></span>
+        <span class="flex items-center gap-1 text-orange-400"><span class="w-2 h-2 rounded-full bg-[#f97316]"></span><span id="map-c3">0</span></span>
+        <span class="flex items-center gap-1 text-red-400"><span class="w-2 h-2 rounded-full bg-[#ef4444]"></span><span id="map-cf">0</span></span>
+        <span class="h-3 w-px bg-slate-700"></span>
+        <span id="map-progress" class="text-sky-300">0/0</span>
+      </div>
+
+      <!-- Hover Tooltip -->
+      <div id="tooltip" class="hidden fixed z-50 pointer-events-none glass rounded-xl px-3 py-2 text-xs max-w-[250px]">
+        <div id="tt-title" class="font-bold text-slate-100 text-sm"></div>
+        <div id="tt-sub" class="text-slate-400 mt-0.5"></div>
+        <div id="tt-badge" class="hidden mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold"></div>
+      </div>
+
+      <!-- Prompt Dock -->
+      <div id="prompt-dock" class="absolute z-20 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bottom-3 sm:w-full sm:max-w-[560px] pointer-events-none">
+        <div class="glass pointer-events-auto rounded-2xl p-3.5">
+          <div class="flex items-start justify-between gap-2 mb-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="prompt-label" class="text-sm font-bold text-slate-100">Name the highlighted country</span>
+                <span id="micro-pill" class="hidden text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/35">Microstate</span>
+                <span id="clue-pill" class="hidden text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/35">Click or Type</span>
+              </div>
+              <p id="prompt-sub" class="hidden text-xs text-slate-300 mt-1 leading-relaxed"></p>
+            </div>
+            <div id="try-pips" class="flex items-center gap-1.5 shrink-0 pt-0.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+            </div>
+          </div>
+
+          <div id="hint-box" class="hidden mb-2 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-xs text-sky-200 font-medium"></div>
+
+          <!-- Text input form -->
+          <form id="guess-form" class="flex items-center gap-2" autocomplete="off">
+            <input id="guess-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+              placeholder="Type English or Romanian name…"
+              class="flex-1 min-w-0 bg-slate-950/85 border border-slate-700/80 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/25 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-100 placeholder-slate-500 outline-none" />
+            <button id="btn-submit" type="submit" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm transition-all whitespace-nowrap">
+              Submit
+            </button>
+          </form>
+
+          <!-- Yes/No or Choice buttons for EU Map Check -->
+          <div id="map-choices" class="hidden flex items-center gap-2 mt-2"></div>
+
+          <div class="mt-2 flex items-center justify-between gap-2 min-h-[22px]">
+            <div id="feedback-text" class="text-xs font-medium text-slate-400 truncate"></div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="btn-hint" type="button" class="text-[11px] font-semibold text-slate-300 hover:text-sky-300 bg-slate-800/80 border border-slate-700/70 px-2 py-0.5 rounded-lg">Hint</button>
+              <button id="btn-skip" type="button" class="text-[11px] font-semibold text-slate-400 hover:text-red-400 px-1.5 py-0.5">Skip</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inspect Bar (post-summary) -->
+      <div id="inspect-bar" class="hidden absolute z-20 left-1/2 -translate-x-1/2 bottom-4 glass rounded-2xl px-3 py-2 flex items-center gap-2">
+        <button id="inspect-summary" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-slate-100">View Summary</button>
+        <button id="inspect-hub" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-500 hover:bg-indigo-400 text-slate-950">Back to Hub</button>
+      </div>
+    </main>
+
+    <!-- Map Loading / Error Overlay -->
+    <div id="map-loader" class="hidden fixed inset-0 z-40 bg-[#0b1120]/95 flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div id="map-spinner" class="spinner"></div>
+      <div id="map-loader-msg" class="text-sm font-medium text-slate-300 max-w-md">Loading European cartography…</div>
+      <div class="flex gap-2">
+        <button id="map-retry" type="button" class="hidden px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm">Retry</button>
+        <button id="map-back-hub" type="button" class="hidden px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm">Back to Hub</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 3: FOCUSED CARD VIEW (Stage 3 Math & Stage 4 EU Quick Cards)     -->
+  <!-- ===================================================================== -->
+  <section id="view-card" class="hidden flex-1 overflow-y-auto">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div class="card-2 rounded-3xl p-5 sm:p-7 shadow-[0_18px_48px_rgba(0,0,0,0.38)] space-y-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+              <span id="card-badge" class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/35">Subiectul III</span>
+              <span id="card-synthetic-badge" class="hidden text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/35">PRACTICE DATA — SYNTHETIC</span>
+            </div>
+            <h2 id="card-title" class="text-xl sm:text-2xl font-extrabold text-slate-100">Chart &amp; Table Math</h2>
+            <p id="card-sub" class="text-xs text-slate-400 mt-1"></p>
+          </div>
+          <div class="flex flex-col items-end gap-1.5 shrink-0">
+            <span id="card-step-text" class="text-xs font-bold text-sky-300 tabular-nums">1 / 5</span>
+            <div id="card-pips" class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inline SVG Chart or HTML Table visual area -->
+        <div id="card-visual" class="hidden rounded-2xl bg-slate-950/75 border border-slate-800 p-4 overflow-x-auto"></div>
+
+        <!-- Question prompt -->
+        <div id="card-question" class="text-base sm:text-lg font-bold text-slate-100 leading-snug"></div>
+
+        <!-- Dynamic Answer Inputs (text / dual / mcq) -->
+        <div id="card-answer-area" class="space-y-3"></div>
+
+        <!-- Feedback Box -->
+        <div id="card-feedback" class="hidden rounded-2xl px-4 py-3 text-sm font-medium"></div>
+
+        <!-- Action Row -->
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <button id="card-skip" type="button" class="text-xs font-semibold text-slate-400 hover:text-red-400 px-2 py-1">Skip</button>
+          <button id="card-submit" type="button" class="px-6 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm transition-all">Submit</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- END-OF-ROUND SUMMARY MODAL                                            -->
+  <!-- ===================================================================== -->
+  <div id="summary-modal" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="glass w-full max-w-2xl max-h-[92dvh] rounded-3xl flex flex-col overflow-hidden">
+      <!-- Header with single dedicated image slot -->
+      <div class="px-5 sm:px-6 pt-5 pb-4 border-b border-slate-700/50 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5 sm:gap-4 min-w-0">
+          <div id="summary-img-wrap" class="w-[96px] h-[96px] sm:w-[124px] sm:h-[124px] rounded-[14px] overflow-hidden border border-slate-600/70 bg-slate-900 shadow-lg shrink-0">
+            <img id="summary-cat-img" alt="Summary" class="w-full h-full object-cover block" />
+          </div>
+          <div class="min-w-0">
+            <h2 id="sum-title" class="text-xl sm:text-2xl font-extrabold text-slate-100 tracking-tight truncate">Round Complete</h2>
+            <p id="sum-sub" class="text-xs text-slate-400 mt-0.5"></p>
+            <div id="sum-delta" class="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold"></div>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <div id="sum-rate" class="text-2xl sm:text-3xl font-extrabold text-emerald-400 tabular-nums">0%</div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">1st-Try</div>
+        </div>
+      </div>
+
+      <!-- Stage Mastered Calm Banner -->
+      <div id="sum-mastered-banner" class="hidden mx-5 sm:mx-6 mt-3.5 rounded-2xl p-3.5 bg-indigo-500/15 border border-indigo-400/35 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-sm font-extrabold text-indigo-200">Stage mastered! Ready for the next step?</div>
+          <div class="text-xs text-indigo-300/80 mt-0.5">You reached &ge; 85% mastery with 0 weak items.</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="sum-go-next" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-bold text-xs">Go to Recommended Next</button>
+          <button id="sum-keep-practicing" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs">Keep Practicing</button>
+        </div>
+      </div>
+
+      <!-- 4 Breakdown Cards -->
+      <div class="grid grid-cols-4 gap-2 px-5 sm:px-6 py-3.5">
+        <div class="rounded-2xl p-2 bg-emerald-500/10 border border-emerald-500/25 text-center">
+          <div id="sum-1" class="text-lg sm:text-xl font-extrabold text-emerald-400 tabular-nums">0</div>
+          <div class="text-[10px] sm:text-[11px] font-semibold text-emerald-300/80">1st Try</div>
+        </div>
+        <div class="rounded-2xl p-2 bg-yellow-500/10 border border-yellow-500/25 text-center">
+          <div id="sum-2" class="text-lg sm:text-xl font-extrabold text-yellow-400 tabular-nums">0</div>
+          <div class="text-[10px] sm:text-[11px] font-semibold text-yellow-300/80">2nd Try</div>
+        </div>
+        <div class="rounded-2xl p-2 bg-orange-500/10 border border-orange-500/25 text-center">
+          <div id="sum-3" class="text-lg sm:text-xl font-extrabold text-orange-400 tabular-nums">0</div>
+          <div class="text-[10px] sm:text-[11px] font-semibold text-orange-300/80">3rd Try</div>
+        </div>
+        <div class="rounded-2xl p-2 bg-red-500/10 border border-red-500/25 text-center">
+          <div id="sum-fail" class="text-lg sm:text-xl font-extrabold text-red-400 tabular-nums">0</div>
+          <div class="text-[10px] sm:text-[11px] font-semibold text-red-300/80">Missed</div>
+        </div>
+      </div>
+
+      <!-- Filter Pills -->
+      <div class="px-5 sm:px-6 pb-2 flex items-center gap-1.5">
+        <button data-filter="all" type="button" class="sum-filter seg-active px-2.5 py-1 rounded-lg border border-transparent text-[11px] font-bold">All</button>
+        <button data-filter="not1" type="button" class="sum-filter px-2.5 py-1 rounded-lg border border-transparent text-slate-400 hover:text-slate-200 text-[11px] font-bold">Not 1st Try</button>
+        <button data-filter="fail" type="button" class="sum-filter px-2.5 py-1 rounded-lg border border-transparent text-slate-400 hover:text-slate-200 text-[11px] font-bold">Missed</button>
+      </div>
+
+      <!-- Results List -->
+      <div id="sum-list" class="thin-scroll flex-1 overflow-y-auto px-5 sm:px-6 pb-4 space-y-2"></div>
+
+      <!-- Footer Actions -->
+      <div class="px-5 sm:px-6 py-3.5 border-t border-slate-700/50 bg-slate-900/70 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="sum-replay-not1" type="button" class="hidden px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs">Replay Not 1st Try</button>
+          <button id="sum-retry-missed" type="button" class="hidden px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/40 text-red-300 font-bold text-xs">Retry Missed</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="sum-inspect" type="button" class="hidden px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs">Inspect Map</button>
+          <button id="sum-hub" type="button" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-extrabold text-xs">Back to Hub</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SETTINGS MODAL                                                        -->
+  <!-- ===================================================================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass w-full max-w-md rounded-3xl p-6 space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-100">Settings &amp; Progress</h3>
+        <button id="settings-close" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">×</button>
+      </div>
+
+      <!-- Pool Toggle -->
+      <div class="space-y-2">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Dataset Pool</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="pool-all" type="button" class="px-3 py-2.5 rounded-xl border text-xs font-bold transition-all">All 47 (incl. Cyprus &amp; Georgia)</button>
+          <button id="pool-core" type="button" class="px-3 py-2.5 rounded-xl border text-xs font-bold transition-all">Core 45</button>
+        </div>
+      </div>
+
+      <!-- Export / Import -->
+      <div class="space-y-2 pt-1 border-t border-slate-800">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Backup Progress</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-export" type="button" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-100">Export JSON</button>
+          <label class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-100 text-center cursor-pointer">
+            Import JSON
+            <input id="input-import" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Reset -->
+      <div class="pt-1 border-t border-slate-800 flex items-center justify-between gap-3">
+        <div class="text-xs text-slate-400">Erase all saved mastery data on this device.</div>
+        <button id="btn-reset-all" type="button" class="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/40 text-red-300 text-xs font-bold whitespace-nowrap">Reset All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM CONFIRMATION MODAL -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass w-full max-w-sm rounded-2xl p-5 text-center space-y-3">
+      <h3 id="confirm-title" class="text-base font-extrabold text-slate-100">Confirm</h3>
+      <p id="confirm-msg" class="text-xs text-slate-400"></p>
+      <div class="flex gap-2 pt-1">
+        <button id="confirm-cancel" type="button" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">Cancel</button>
+        <button id="confirm-ok" type="button" class="flex-1 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-xs font-bold text-slate-950">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl glass text-xs font-bold text-slate-100 shadow-xl"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // CONFIG
+      // =========================================================================
+      const SUMMARY_IMAGE_SRC = "image_8ff35a.png";
+      // Later: replace with tier-based cat reaction map (e.g. { low, mid, high, perfect }) once images are ready.
+
+      const STORAGE_KEY = "pisu_geo_mastery_v1";
+      const FOUR_DAYS_MS = 345600000;
+      const TOPO_URLS = [
+        "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json",
+        "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"
+      ];
+
+      const RESULT_COLORS = { 1: "#22c55e", 2: "#eab308", 3: "#f97316", fail: "#ef4444" };
+      const RESULT_LABELS = {
+        en: { 1: "1st try", 2: "2nd try", 3: "3rd try", fail: "Missed" },
+        ro: { 1: "Încercarea 1", 2: "Încercarea 2", 3: "Încercarea 3", fail: "Ratat" }
+      };
+
+      const REGIONS = [
+        { id: "nw", label: { en: "N&W", ro: "N&V" }, full: { en: "Western & Northern", ro: "Vest & Nord" } },
+        { id: "ce", label: { en: "Central", ro: "Centru" }, full: { en: "Central & Baltic", ro: "Centru & Baltice" } },
+        { id: "so", label: { en: "South", ro: "Sud" }, full: { en: "Southern & Mediterranean", ro: "Sud & Mediterana" } },
+        { id: "be", label: { en: "Balkans & E", ro: "Balcani & E" }, full: { en: "Balkans & Eastern", ro: "Balcani & Est" } }
+      ];
+
+      // =========================================================================
+      // DATA — EXACT 47 EUROPEAN SOVEREIGN STATES (Kazakhstan, Armenia, Azerbaijan, Turkey EXCLUDED)
+      // Exactly 27 EU member states marked isEU: true
+      // =========================================================================
+      const COUNTRIES = [
+        // Region nw — Western & Northern (12)
+        { id: "352", region: "nw", nameEn: "Iceland", nameRo: "Islanda", capEn: "Reykjavik", capRo: "Reykjavik", isCore: true, isEU: false },
+        { id: "578", region: "nw", nameEn: "Norway", nameRo: "Norvegia", capEn: "Oslo", capRo: "Oslo", isCore: true, isEU: false },
+        { id: "752", region: "nw", nameEn: "Sweden", nameRo: "Suedia", capEn: "Stockholm", capRo: "Stockholm", isCore: true, isEU: true },
+        { id: "246", region: "nw", nameEn: "Finland", nameRo: "Finlanda", capEn: "Helsinki", capRo: "Helsinki", isCore: true, isEU: true },
+        { id: "208", region: "nw", nameEn: "Denmark", nameRo: "Danemarca", capEn: "Copenhagen", capRo: "Copenhaga", isCore: true, isEU: true },
+        { id: "372", region: "nw", nameEn: "Ireland", nameRo: "Irlanda", capEn: "Dublin", capRo: "Dublin", isCore: true, isEU: true },
+        { id: "826", region: "nw", nameEn: "United Kingdom", nameRo: "Regatul Unit", capEn: "London", capRo: "Londra", aliases: ["UK", "Britain", "Great Britain", "Marea Britanie", "Anglia"], isCore: true, isEU: false },
+        { id: "250", region: "nw", nameEn: "France", nameRo: "Franța", capEn: "Paris", capRo: "Paris", isCore: true, isEU: true },
+        { id: "056", region: "nw", nameEn: "Belgium", nameRo: "Belgia", capEn: "Brussels", capRo: "Bruxelles", isCore: true, isEU: true },
+        { id: "528", region: "nw", nameEn: "Netherlands", nameRo: "Țările de Jos", capEn: "Amsterdam", capRo: "Amsterdam", aliases: ["Holland", "Olanda", "Tarile de Jos"], isCore: true, isEU: true },
+        { id: "442", region: "nw", nameEn: "Luxembourg", nameRo: "Luxemburg", capEn: "Luxembourg", capRo: "Luxemburg", capAliases: ["Luxembourg City"], isCore: true, isEU: true },
+        { id: "492", region: "nw", nameEn: "Monaco", nameRo: "Monaco", capEn: "Monaco", capRo: "Monaco", marker: [7.4246, 43.7384], isCore: true, isEU: false },
+
+        // Region ce — Central & Baltic (12)
+        { id: "276", region: "ce", nameEn: "Germany", nameRo: "Germania", capEn: "Berlin", capRo: "Berlin", isCore: true, isEU: true },
+        { id: "756", region: "ce", nameEn: "Switzerland", nameRo: "Elveția", capEn: "Bern", capRo: "Berna", isCore: true, isEU: false },
+        { id: "438", region: "ce", nameEn: "Liechtenstein", nameRo: "Liechtenstein", capEn: "Vaduz", capRo: "Vaduz", marker: [9.5554, 47.166], isCore: true, isEU: false },
+        { id: "040", region: "ce", nameEn: "Austria", nameRo: "Austria", capEn: "Vienna", capRo: "Viena", isCore: true, isEU: true },
+        { id: "616", region: "ce", nameEn: "Poland", nameRo: "Polonia", capEn: "Warsaw", capRo: "Varșovia", isCore: true, isEU: true },
+        { id: "203", region: "ce", nameEn: "Czechia", nameRo: "Cehia", capEn: "Prague", capRo: "Praga", aliases: ["Czech Republic", "Republica Ceha"], isCore: true, isEU: true },
+        { id: "703", region: "ce", nameEn: "Slovakia", nameRo: "Slovacia", capEn: "Bratislava", capRo: "Bratislava", isCore: true, isEU: true },
+        { id: "348", region: "ce", nameEn: "Hungary", nameRo: "Ungaria", capEn: "Budapest", capRo: "Budapesta", isCore: true, isEU: true },
+        { id: "233", region: "ce", nameEn: "Estonia", nameRo: "Estonia", capEn: "Tallinn", capRo: "Tallinn", isCore: true, isEU: true },
+        { id: "428", region: "ce", nameEn: "Latvia", nameRo: "Letonia", capEn: "Riga", capRo: "Riga", isCore: true, isEU: true },
+        { id: "440", region: "ce", nameEn: "Lithuania", nameRo: "Lituania", capEn: "Vilnius", capRo: "Vilnius", isCore: true, isEU: true },
+        { id: "112", region: "ce", nameEn: "Belarus", nameRo: "Belarus", capEn: "Minsk", capRo: "Minsk", aliases: ["Bielorusia"], isCore: true, isEU: false },
+
+        // Region so — Southern & Mediterranean (11)
+        { id: "620", region: "so", nameEn: "Portugal", nameRo: "Portugalia", capEn: "Lisbon", capRo: "Lisabona", isCore: true, isEU: true },
+        { id: "724", region: "so", nameEn: "Spain", nameRo: "Spania", capEn: "Madrid", capRo: "Madrid", isCore: true, isEU: true },
+        { id: "020", region: "so", nameEn: "Andorra", nameRo: "Andorra", capEn: "Andorra la Vella", capRo: "Andorra la Vella", marker: [1.5218, 42.5063], isCore: true, isEU: false },
+        { id: "380", region: "so", nameEn: "Italy", nameRo: "Italia", capEn: "Rome", capRo: "Roma", isCore: true, isEU: true },
+        { id: "674", region: "so", nameEn: "San Marino", nameRo: "San Marino", capEn: "San Marino", capRo: "San Marino", marker: [12.4578, 43.9424], isCore: true, isEU: false },
+        { id: "336", region: "so", nameEn: "Vatican City", nameRo: "Vatican", capEn: "Vatican City", capRo: "Vatican", marker: [12.4534, 41.9029], aliases: ["Vatican", "Holy See", "Sfantul Scaun"], isCore: true, isEU: false },
+        { id: "470", region: "so", nameEn: "Malta", nameRo: "Malta", capEn: "Valletta", capRo: "Valletta", marker: [14.5146, 35.8989], isCore: true, isEU: true },
+        { id: "300", region: "so", nameEn: "Greece", nameRo: "Grecia", capEn: "Athens", capRo: "Atena", isCore: true, isEU: true },
+        { id: "196", region: "so", nameEn: "Cyprus", nameRo: "Cipru", capEn: "Nicosia", capRo: "Nicosia", halo: [33.3823, 35.1856], isCore: false, isEU: true },
+        { id: "191", region: "so", nameEn: "Croatia", nameRo: "Croația", capEn: "Zagreb", capRo: "Zagreb", isCore: true, isEU: true },
+        { id: "705", region: "so", nameEn: "Slovenia", nameRo: "Slovenia", capEn: "Ljubljana", capRo: "Ljubljana", isCore: true, isEU: true },
+
+        // Region be — Balkans & Eastern (12)
+        { id: "070", region: "be", nameEn: "Bosnia and Herzegovina", nameRo: "Bosnia și Herțegovina", capEn: "Sarajevo", capRo: "Sarajevo", aliases: ["Bosnia"], isCore: true, isEU: false },
+        { id: "688", region: "be", nameEn: "Serbia", nameRo: "Serbia", capEn: "Belgrade", capRo: "Belgrad", isCore: true, isEU: false },
+        { id: null, nameMatch: "Kosovo", region: "be", nameEn: "Kosovo", nameRo: "Kosovo", capEn: "Pristina", capRo: "Priștina", fallbackMarker: [21.1655, 42.6629], isCore: true, isEU: false },
+        { id: "499", region: "be", nameEn: "Montenegro", nameRo: "Muntenegru", capEn: "Podgorica", capRo: "Podgorica", isCore: true, isEU: false },
+        { id: "008", region: "be", nameEn: "Albania", nameRo: "Albania", capEn: "Tirana", capRo: "Tirana", isCore: true, isEU: false },
+        { id: "807", region: "be", nameEn: "North Macedonia", nameRo: "Macedonia de Nord", capEn: "Skopje", capRo: "Skopje", aliases: ["Macedonia"], isCore: true, isEU: false },
+        { id: "100", region: "be", nameEn: "Bulgaria", nameRo: "Bulgaria", capEn: "Sofia", capRo: "Sofia", isCore: true, isEU: true },
+        { id: "642", region: "be", nameEn: "Romania", nameRo: "România", capEn: "Bucharest", capRo: "București", isCore: true, isEU: true },
+        { id: "498", region: "be", nameEn: "Moldova", nameRo: "Republica Moldova", capEn: "Chisinau", capRo: "Chișinău", aliases: ["Moldova", "Chisinau", "Kishinev"], isCore: true, isEU: false },
+        { id: "804", region: "be", nameEn: "Ukraine", nameRo: "Ucraina", capEn: "Kyiv", capRo: "Kiev", capAliases: ["Kyiv", "Kiev"], isCore: true, isEU: false },
+        { id: "643", region: "be", nameEn: "Russia", nameRo: "Rusia", capEn: "Moscow", capRo: "Moscova", aliases: ["Russian Federation", "Federatia Rusa"], isCore: true, isEU: false },
+        { id: "268", region: "be", nameEn: "Georgia", nameRo: "Georgia", capEn: "Tbilisi", capRo: "Tbilisi", isCore: false, isEU: false }
+      ];
+
+      // Explicit confusable short country pairs blocked from fuzzy matching
+      const CONFUSABLE_PAIRS = [
+        ["austria", "australia"],
+        ["latvia", "lithuania"],
+        ["letonia", "lituania"],
+        ["slovenia", "slovakia"],
+        ["slovenia", "slovacia"],
+        ["serbia", "syria"],
+        ["romania", "roma"],
+        ["malta", "yalta"],
+        ["ireland", "iceland"],
+        ["irlanda", "islanda"]
+      ];
+
+      // Stage 4: 12 Map Clues
+      const CLUES = [
+        { id: "clue_spain", target: "Spain", en: "Contains the Meseta plateau in the center of the Iberian Peninsula.", ro: "Include Podișul Meseta în centrul Peninsulei Iberice." },
+        { id: "clue_bulgaria", target: "Bulgaria", en: "Known for Valea Trandafirilor (Rose Valley), crossed by the Maritsa & Tundja rivers.", ro: "Renumită pentru Valea Trandafirilor, străbătută de râurile Marița și Tundja." },
+        { id: "clue_iceland", target: "Iceland", en: "Home to active volcanoes and geothermal geysers in the North Atlantic.", ro: "Țară cu vulcani activi și gheizere geotermale din Atlanticul de Nord." },
+        { id: "clue_netherlands", target: "Netherlands", en: "Very high population density, reclaimed polders, and North Sea coast.", ro: "Densitate foarte mare a populației, poldere și ieșire la Marea Nordului." },
+        { id: "clue_switzerland", target: "Switzerland", en: "Alpine neutral country whose capital city is Bern (Berna).", ro: "Stat alpin neutru a cărui capitală este Berna." },
+        { id: "clue_norway", target: "Norway", en: "Famous for deep fjords and the Scandinavian Alps along its coast.", ro: "Cunoscută pentru fiorduri și Alpii Scandinaviei." },
+        { id: "clue_italy", target: "Italy", en: "Features the Apennines, the Po Plain, and Mount Etna.", ro: "Cuprinde Munții Apenini, Câmpia Padului și vulcanul Etna." },
+        { id: "clue_france", target: "France", en: "Home to the Massif Central and the Loire and Seine rivers.", ro: "Cuprinde Masivul Central și râurile Loara și Sena." },
+        { id: "clue_romania", target: "Romania", en: "Defined by the Carpathian arc and the Danube Delta.", ro: "Definită de arcul carpatic și Delta Dunării." },
+        { id: "clue_greece", target: "Greece", en: "Includes the Pindus Mountains and the Peloponnese peninsula.", ro: "Cuprinde Munții Pindului și peninsula Peloponez." },
+        { id: "clue_germany", target: "Germany", en: "Contains the Black Forest and the source of the Danube.", ro: "Cuprinde Munții Pădurea Neagră și izvoarele Dunării." },
+        { id: "clue_finland", target: "Finland", en: "Land of thousands of glacial lakes and boreal taiga forest.", ro: "Țara miilor de lacuri glaciare și a pădurilor de taiga." }
+      ];
+
+      // Stage 4: EU Essentials
+      const EU_CARDS = [
+        {
+          id: "eu_year", kind: "text",
+          prompt: { en: "In what year did Romania join the European Union?", ro: "În ce an a devenit România stat membru al Uniunii Europene?" },
+          answer: "2007",
+          explain: { en: "Romania joined the EU on 1 January 2007 (alongside Bulgaria).", ro: "România a aderat la UE la 1 ianuarie 2007 (împreună cu Bulgaria)." }
+        },
+        {
+          id: "eu_count", kind: "text",
+          prompt: { en: "How many member states currently form the EU?", ro: "Câte state membre formează în prezent Uniunea Europeană?" },
+          answer: "27",
+          explain: { en: "The EU currently has 27 member states.", ro: "Uniunea Europeană este formată în prezent din 27 de state membre." }
+        },
+        {
+          id: "eu_neighbors", kind: "dual_text",
+          prompt: { en: "Name Romania's two EU-member neighboring countries.", ro: "Precizați numele celor două state vecine cu România, membre ale UE." },
+          validSet: [
+            ["hungary", "ungaria"],
+            ["bulgaria"]
+          ],
+          placeholders: [{ en: "Neighbor 1", ro: "Vecin 1" }, { en: "Neighbor 2", ro: "Vecin 2" }],
+          explain: { en: "Hungary (Ungaria) and Bulgaria are Romania's two EU-member neighbors.", ro: "Ungaria și Bulgaria sunt cele două state vecine cu România membre UE." }
+        },
+        {
+          id: "eu_non_neighbor", kind: "mcq",
+          prompt: { en: "Which neighbor of Romania is NOT a member of the EU?", ro: "Care dintre vecinii României NU este stat membru al UE?" },
+          options: [
+            { en: "Ukraine", ro: "Ucraina", correct: true },
+            { en: "Hungary", ro: "Ungaria", correct: false },
+            { en: "Bulgaria", ro: "Bulgaria", correct: false },
+            { en: "Greece", ro: "Grecia", correct: false }
+          ],
+          explain: { en: "Ukraine, Republic of Moldova, and Serbia are not EU members.", ro: "Ucraina, Republica Moldova și Serbia nu sunt state membre UE." }
+        }
+      ];
+
+      const EU_MAP_CHECKS = [
+        { id: "eumap_NO", target: "Norway", isEU: false },
+        { id: "eumap_CH", target: "Switzerland", isEU: false },
+        { id: "eumap_HR", target: "Croatia", isEU: true },
+        { id: "eumap_BG", target: "Bulgaria", isEU: true },
+        { id: "eumap_GB", target: "United Kingdom", isEU: false },
+        { id: "eumap_RS", target: "Serbia", isEU: false },
+        { id: "eumap_PL", target: "Poland", isEU: true },
+        { id: "eumap_UA", target: "Ukraine", isEU: false },
+        { id: "eumap_IE", target: "Ireland", isEU: true },
+        { id: "eumap_MD", target: "Moldova", isEU: false }
+      ];
+
+      // Stage 3: Math Sets (Chart & Table)
+      const MATH_SETS = {
+        ro_rivers: {
+          id: "ro_rivers",
+          badge: "Subiectul III.A–B · INS 2022",
+          synthetic: false,
+          title: { en: "Romanian River Lengths (km)", ro: "Lungimea unor ape curgătoare din România (km)" },
+          visualType: "bar",
+          yMax: 1200,
+          gridStep: 50,
+          bars: [
+            { label: "Dunărea", value: 1075 },
+            { label: "Mureș", value: 761 },
+            { label: "Olt", value: 615 },
+            { label: "Siret", value: 559 },
+            { label: "Prahova", value: 193 },
+            { label: "Dâmbovița", value: 286 }
+          ],
+          questions: [
+            {
+              id: "m_riv_max", kind: "name_num",
+              prompt: { en: "Longest river name & approximate length (km):", ro: "Cursul de apă cu cea mai mare lungime și valoarea (km):" },
+              nameAnswers: ["dunarea", "danube"], numAnswer: 1075, tol: 15,
+              explain: { en: "Exact value: Dunărea — 1,075 km.", ro: "Valoare exactă: Dunărea — 1.075 km." }
+            },
+            {
+              id: "m_riv_min", kind: "name_num",
+              prompt: { en: "Shortest river name & approximate length (km):", ro: "Cursul de apă cu cea mai mică lungime și valoarea (km):" },
+              nameAnswers: ["prahova"], numAnswer: 193, tol: 15,
+              explain: { en: "Exact value: Prahova — 193 km.", ro: "Valoare exactă: Prahova — 193 km." }
+            },
+            {
+              id: "m_riv_diff1", kind: "num",
+              prompt: { en: "How much longer is Mureș than Olt (km)?", ro: "Cu cât este mai mare lungimea râului Mureș față de Olt (km)?" },
+              numAnswer: 146, tol: 15,
+              explain: { en: "761 − 615 = 146 km.", ro: "761 − 615 = 146 km." }
+            },
+            {
+              id: "m_riv_diff2", kind: "num",
+              prompt: { en: "How much longer is Dâmbovița than Prahova (km)?", ro: "Cu cât este mai mare lungimea râului Dâmbovița față de Prahova (km)?" },
+              numAnswer: 93, tol: 15,
+              explain: { en: "286 − 193 = 93 km.", ro: "286 − 193 = 93 km." }
+            },
+            {
+              id: "m_riv_caps", kind: "dual_text",
+              prompt: { en: "Name 2 European capitals crossed by the Danube:", ro: "Precizați 2 capitale europene traversate de Dunăre:" },
+              validSet: [["vienna", "viena"], ["bratislava"], ["budapest", "budapesta"], ["belgrade", "belgrad"]],
+              placeholders: [{ en: "Capital 1", ro: "Capitala 1" }, { en: "Capital 2", ro: "Capitala 2" }],
+              explain: { en: "Valid capitals: Vienna (Viena), Bratislava, Budapest (Budapesta), Belgrade (Belgrad).", ro: "Capitale corecte: Viena, Bratislava, Budapesta, Belgrad." }
+            }
+          ]
+        },
+        md_migration: {
+          id: "md_migration",
+          badge: "Subiectul III.D · BNS",
+          synthetic: false,
+          title: { en: "Republic of Moldova Migration", ro: "Migrația în Republica Moldova" },
+          visualType: "table",
+          headers: ["", "2014", "2018"],
+          rows: [
+            { label: { en: "Immigrants", ro: "Imigranți" }, vals: ["98,709", "116,385"] },
+            { label: { en: "Emigrants", ro: "Emigranți" }, vals: ["123,379", "158,142"] }
+          ],
+          questions: [
+            {
+              id: "m_md_bal14", kind: "num",
+              prompt: { en: "2014 net migration balance (Immigrants − Emigrants):", ro: "Bilanțul migratoriu în 2014 (Imigranți − Emigranți):" },
+              numAnswer: -24670, tol: 0, acceptAbs: true,
+              explain: { en: "98,709 − 123,379 = −24,670 (negative = more emigrants than immigrants).", ro: "98.709 − 123.379 = −24.670 (negativ = mai mulți emigranți)." }
+            },
+            {
+              id: "m_md_inc", kind: "num",
+              prompt: { en: "By how many people did emigrants increase (2018 vs 2014)?", ro: "Cu cât a crescut numărul de emigranți în 2018 față de 2014?" },
+              numAnswer: 34763, tol: 0,
+              explain: { en: "158,142 − 123,379 = 34,763 people.", ro: "158.142 − 123.379 = 34.763 persoane." }
+            },
+            {
+              id: "m_md_bal18", kind: "num",
+              prompt: { en: "2018 net migration balance (Immigrants − Emigrants):", ro: "Bilanțul migratoriu în 2018 (Imigranți − Emigranți):" },
+              numAnswer: -41757, tol: 0, acceptAbs: true,
+              explain: { en: "116,385 − 158,142 = −41,757 people.", ro: "116.385 − 158.142 = −41.757 persoane." }
+            },
+            {
+              id: "m_md_cause", kind: "mcq",
+              prompt: { en: "Pick a main cause of migration from Republic of Moldova:", ro: "Alegeți o cauză principală a migrației din Republica Moldova:" },
+              options: [
+                { en: "Better economic opportunities and higher wages abroad", ro: "Oportunități economice și salarii mai mari în străinătate", correct: true },
+                { en: "Volcanic eruptions in the capital city", ro: "Erupții vulcanice în capitală", correct: false },
+                { en: "Frequent tropical hurricanes", ro: "Uragane tropicale frecvente", correct: false },
+                { en: "Melting glaciers covering farmland", ro: "Topirea ghețarilor pe terenurile agricole", correct: false }
+              ],
+              explain: { en: "Labor migration driven by higher wages and living standards abroad is a key factor.", ro: "Migrația forței de muncă pentru salarii și condiții de trai mai bune este o cauză principală." }
+            }
+          ]
+        },
+        practice_chart: {
+          id: "practice_chart",
+          badge: "Practice Sprint",
+          synthetic: true,
+          title: { en: "Sample European Rivers (km)", ro: "Râuri europene — exercițiu (km)" },
+          visualType: "bar",
+          yMax: 1000,
+          gridStep: 50,
+          bars: [
+            { label: "Valder", value: 920 },
+            { label: "Nora", value: 640 },
+            { label: "Tarn", value: 510 },
+            { label: "Kora", value: 380 },
+            { label: "Solin", value: 220 }
+          ],
+          questions: [
+            { id: "m_pc_max", kind: "name_num", prompt: { en: "Longest river & length (km):", ro: "Cel mai lung râu și lungimea (km):" }, nameAnswers: ["valder"], numAnswer: 920, tol: 15, explain: { en: "Valder — 920 km.", ro: "Valder — 920 km." } },
+            { id: "m_pc_min", kind: "name_num", prompt: { en: "Shortest river & length (km):", ro: "Cel mai scurt râu și lungimea (km):" }, nameAnswers: ["solin"], numAnswer: 220, tol: 15, explain: { en: "Solin — 220 km.", ro: "Solin — 220 km." } },
+            { id: "m_pc_diff", kind: "num", prompt: { en: "Difference between Valder and Tarn (km):", ro: "Diferența dintre Valder și Tarn (km):" }, numAnswer: 410, tol: 15, explain: { en: "920 − 510 = 410 km.", ro: "920 − 510 = 410 km." } }
+          ]
+        },
+        practice_table: {
+          id: "practice_table",
+          badge: "Practice Sprint",
+          synthetic: true,
+          title: { en: "Sample Migration Table", ro: "Tabel migrație — exercițiu" },
+          visualType: "table",
+          headers: ["", "2019", "2023"],
+          rows: [
+            { label: { en: "Immigrants", ro: "Imigranți" }, vals: ["45,200", "51,800"] },
+            { label: { en: "Emigrants", ro: "Emigranți" }, vals: ["60,000", "57,500"] }
+          ],
+          questions: [
+            { id: "m_pt_b19", kind: "num", prompt: { en: "2019 net migration balance:", ro: "Bilanțul migratoriu 2019:" }, numAnswer: -14800, tol: 0, acceptAbs: true, explain: { en: "45,200 − 60,000 = −14,800.", ro: "45.200 − 60.000 = −14.800." } },
+            { id: "m_pt_b23", kind: "num", prompt: { en: "2023 net migration balance:", ro: "Bilanțul migratoriu 2023:" }, numAnswer: -5700, tol: 0, acceptAbs: true, explain: { en: "51,800 − 57,500 = −5,700.", ro: "51.800 − 57.500 = −5.700." } },
+            { id: "m_pt_diff", kind: "num", prompt: { en: "Increase in immigrants (2023 vs 2019):", ro: "Creșterea imigranților (2023 vs 2019):" }, numAnswer: 6600, tol: 0, explain: { en: "51,800 − 45,200 = 6,600.", ro: "51.800 − 45.200 = 6.600." } }
+          ]
+        }
+      };
+
+      // =========================================================================
+      // STORAGE / MASTERY ENGINE
+      // =========================================================================
+      let store = {
+        lang: "en",
+        pool: "all", // "all" | "core"
+        sound: false,
+        items: {} // itemKey -> { firstTryWins, weak, attempts, lastSeenAt, lastWonAt, lastWinRoundId }
+      };
+
+      function loadStore() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") {
+              store.lang = parsed.lang === "ro" ? "ro" : "en";
+              store.pool = parsed.pool === "core" ? "core" : "all";
+              store.sound = !!parsed.sound;
+              store.items = parsed.items && typeof parsed.items === "object" ? parsed.items : {};
+            }
+          }
+        } catch (e) { /* safe fallback */ }
+      }
+
+      function saveStore() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+        } catch (e) { /* ignore quota */ }
+      }
+
+      function getItemStatus(key) {
+        const rec = store.items[key];
+        if (!rec || !rec.attempts) return "new";
+        if (rec.weak) return "weak";
+        if (rec.firstTryWins >= 2) return "mastered";
+        if (rec.firstTryWins === 1) return "checked";
+        return "new";
+      }
+
+      function isRefresher(key) {
+        const rec = store.items[key];
+        if (!rec || getItemStatus(key) !== "mastered") return false;
+        return Date.now() - (rec.lastSeenAt || 0) > FOUR_DAYS_MS;
+      }
+
+      function recordResult(key, attemptStatus, roundId) {
+        const now = Date.now();
+        const prev = store.items[key] || { firstTryWins: 0, weak: false, attempts: 0, lastSeenAt: 0, lastWonAt: 0, lastWinRoundId: null };
+        const prevState = getItemStatus(key);
+
+        prev.attempts++;
+        prev.lastSeenAt = now;
+
+        if (attemptStatus === 1) {
+          prev.weak = false;
+          if (prev.lastWinRoundId !== roundId) {
+            prev.firstTryWins = (prev.firstTryWins || 0) + 1;
+            prev.lastWinRoundId = roundId;
+          }
+          prev.lastWonAt = now;
+        } else {
+          prev.weak = true;
+        }
+
+        store.items[key] = prev;
+        saveStore();
+
+        const nextState = getItemStatus(key);
+        return { prevState, nextState };
+      }
+
+      function getActiveCountries() {
+        return store.pool === "core" ? COUNTRIES.filter(c => c.isCore) : COUNTRIES;
+      }
+
+      function getStageKeys(stageId) {
+        const list = getActiveCountries();
+        if (stageId === "countries") return list.map(c => `country:${c.nameEn}`);
+        if (stageId === "capitals") return list.map(c => `capital:${c.nameEn}`);
+        if (stageId === "math") {
+          return Object.values(MATH_SETS).flatMap(s => s.questions.map(q => `math:${q.id}`));
+        }
+        if (stageId === "clues_eu") {
+          return [
+            ...CLUES.map(cl => `clue:${cl.id}`),
+            ...EU_CARDS.map(q => `eu:${q.id}`),
+            ...EU_MAP_CHECKS.map(e => `eumap:${e.id}`)
+          ];
+        }
+        return [];
+      }
+
+      function getStageStats(stageId) {
+        const keys = getStageKeys(stageId);
+        let mastered = 0, weak = 0, checked = 0, refresher = 0;
+        keys.forEach(k => {
+          const st = getItemStatus(k);
+          if (st === "mastered") { mastered++; if (isRefresher(k)) refresher++; }
+          else if (st === "weak") weak++;
+          else if (st === "checked") checked++;
+        });
+        const total = keys.length;
+        const pct = total ? Math.round((mastered / total) * 100) : 0;
+        const isMastered = total > 0 && mastered / total >= 0.85 && weak === 0;
+        return { total, mastered, weak, checked, refresher, pct, isMastered };
+      }
+
+      function getTotalWeakKeys() {
+        return Object.keys(store.items).filter(k => store.items[k]?.weak);
+      }
+
+      // =========================================================================
+      // FUZZY MATCH & NORMALIZATION
+      // =========================================================================
+      function normalize(str) {
+        return String(str || "")
+          .replace(/ș/gi, "s").replace(/ş/gi, "s")
+          .replace(/ț/gi, "t").replace(/ţ/gi, "t")
+          .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[-'’`.,&()]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      function levenshtein(a, b) {
+        const m = a.length, n = b.length;
+        if (!m) return n;
+        if (!n) return m;
+        const dp = Array.from({ length: m + 1 }, () => new Array(n + 1));
+        for (let i = 0; i <= m; i++) dp[i][0] = i;
+        for (let j = 0; j <= n; j++) dp[0][j] = j;
+        for (let i = 1; i <= m; i++) {
+          for (let j = 1; j <= n; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+          }
+        }
+        return dp[m][n];
+      }
+
+      function isConfusable(userNorm, candNorm) {
+        return CONFUSABLE_PAIRS.some(([a, b]) =>
+          (userNorm === a && candNorm === b) || (userNorm === b && candNorm === a)
+        );
+      }
+
+      function matchesAny(rawInput, candidates) {
+        const u = normalize(rawInput);
+        if (!u) return false;
+        const norms = candidates.map(normalize).filter(Boolean);
+        if (norms.includes(u)) return true;
+        for (const c of norms) {
+          if (isConfusable(u, c)) continue;
+          const maxDist = c.length <= 3 ? 0 : c.length <= 6 ? 1 : 2;
+          if (maxDist > 0 && Math.abs(u.length - c.length) <= maxDist && levenshtein(u, c) <= maxDist) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function countryAnswers(c) {
+        return [c.nameEn, c.nameRo, ...(c.aliases || [])];
+      }
+
+      function capitalAnswers(c) {
+        return [c.capEn, c.capRo, ...(c.capAliases || [])];
+      }
+
+      function displayCountry(c) { return store.lang === "ro" ? c.nameRo : c.nameEn; }
+      function displayCapital(c) { return store.lang === "ro" ? c.capRo : c.capEn; }
+
+      function parseNumeric(raw) {
+        const cleaned = String(raw || "").replace(/[,\s.]/g, "").replace(/km/gi, "").trim();
+        if (!/^-?\d+$/.test(cleaned)) return NaN;
+        return parseInt(cleaned, 10);
+      }
+
+      // =========================================================================
+      // AUDIO (optional, soft Web Audio API)
+      // =========================================================================
+      let audioCtx = null;
+      function playTone(type) {
+        if (!store.sound) return;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            audioCtx = new Ctx();
+          }
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          if (type === "ok") {
+            osc.type = "sine"; osc.frequency.setValueAtTime(523, now);
+            osc.frequency.exponentialRampToValueAtTime(659, now + 0.1);
+            gain.gain.setValueAtTime(0.055, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            osc.start(now); osc.stop(now + 0.22);
+          } else {
+            osc.type = "triangle"; osc.frequency.setValueAtTime(210, now);
+            osc.frequency.exponentialRampToValueAtTime(160, now + 0.12);
+            gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.start(now); osc.stop(now + 0.16);
+          }
+        } catch (e) { /* optional */ }
+      }
+
+      // =========================================================================
+      // TOAST & CONFIRM HELPERS
+      // =========================================================================
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.remove("hidden");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+      }
+
+      let confirmCallback = null;
+      function openConfirm(title, msg, onOk) {
+        document.getElementById("confirm-title").textContent = title;
+        document.getElementById("confirm-msg").textContent = msg;
+        confirmCallback = onOk;
+        document.getElementById("confirm-modal").classList.remove("hidden");
+      }
+
+      // =========================================================================
+      // ROUND STATE
+      // =========================================================================
+      let currentView = "hub"; // "hub" | "map" | "card"
+      let activeRound = null;
+      let autoZoom = false;
+      let summaryFilter = "all";
+      let roundCounter = 0;
+
+      function shuffle(arr) {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      }
+
+      // =========================================================================
+      // UI / ROUTER & HOME HUB
+      // =========================================================================
+      function showView(view) {
+        currentView = view;
+        document.getElementById("view-hub").classList.toggle("hidden", view !== "hub");
+        document.getElementById("view-map").classList.toggle("hidden", view !== "map");
+        document.getElementById("view-card").classList.toggle("hidden", view !== "card");
+        document.body.classList.toggle("lock-scroll", view === "map");
+        document.getElementById("round-progress-bar").classList.toggle("hidden", view === "hub");
+        document.getElementById("nav-round-info").classList.toggle("hidden", view === "hub");
+
+        if (view === "hub") {
+          activeRound = null;
+          renderHub();
+        }
+      }
+
+      function computeRecommended() {
+        const weakKeys = getTotalWeakKeys();
+        const stages = ["countries", "capitals", "math", "clues_eu"];
+        const stageWith3Weak = stages.find(s => getStageStats(s).weak >= 3);
+
+        if (stageWith3Weak) {
+          return {
+            title: store.lang === "ro" ? "Recapitulare puncte slabe" : "Focus Review · Weak Spots",
+            tag: store.lang === "ro" ? "Recapitulare" : "Mixed Stages",
+            note: store.lang === "ro" ? "Câteva elemente au nevoie de o încercare câștigată din prima." : "Clear a quick batch of saved weak items to stay confident.",
+            mastered: 0, total: Math.min(10, weakKeys.length),
+            refresher: false,
+            action: () => startWeakReview()
+          };
+        }
+
+        // Otherwise earliest unmastered stage
+        const cStats = getStageStats("countries");
+        if (!cStats.isMastered) {
+          const nextReg = REGIONS.find(r => getActiveCountries().filter(c => c.region === r.id).some(c => getItemStatus(`country:${c.nameEn}`) !== "mastered")) || REGIONS[0];
+          const items = getActiveCountries().filter(c => c.region === nextReg.id);
+          const m = items.filter(c => getItemStatus(`country:${c.nameEn}`) === "mastered").length;
+          return {
+            title: `${store.lang === "ro" ? "Țările Europei" : "Europe Countries"} · ${nextReg.full[store.lang]}`,
+            tag: "Subiectul I.A–C",
+            note: store.lang === "ro" ? "Recunoaște formele statelor pe hartă în runde scurte." : "Build effortless map recognition in bite-sized regional rounds.",
+            mastered: m, total: items.length,
+            refresher: false,
+            action: () => startMapRound("countries", nextReg.id, `${store.lang === "ro" ? "Țările Europei" : "Europe Countries"} · ${nextReg.full[store.lang]}`)
+          };
+        }
+
+        const capStats = getStageStats("capitals");
+        if (!capStats.isMastered) {
+          const nextReg = REGIONS.find(r => getActiveCountries().filter(c => c.region === r.id).some(c => getItemStatus(`capital:${c.nameEn}`) !== "mastered")) || REGIONS[0];
+          const items = getActiveCountries().filter(c => c.region === nextReg.id);
+          const m = items.filter(c => getItemStatus(`capital:${c.nameEn}`) === "mastered").length;
+          return {
+            title: `${store.lang === "ro" ? "Capitalele Europei" : "Europe Capitals"} · ${nextReg.full[store.lang]}`,
+            tag: "Subiectul I.A–C",
+            note: store.lang === "ro" ? "Acum că știi țările, capitalele vin natural." : "With countries down, pair each shape with its capital city.",
+            mastered: m, total: items.length,
+            refresher: false,
+            action: () => startMapRound("capitals", nextReg.id, `${store.lang === "ro" ? "Capitalele Europei" : "Europe Capitals"} · ${nextReg.full[store.lang]}`)
+          };
+        }
+
+        const mathStats = getStageStats("math");
+        if (!mathStats.isMastered) {
+          const nextSet = Object.values(MATH_SETS).find(s => s.questions.some(q => getItemStatus(`math:${q.id}`) !== "mastered")) || MATH_SETS.ro_rivers;
+          const m = nextSet.questions.filter(q => getItemStatus(`math:${q.id}`) === "mastered").length;
+          return {
+            title: `${store.lang === "ro" ? "Grafice & Tabele" : "Chart & Table Math"} · ${nextSet.title[store.lang]}`,
+            tag: "Subiectul III.A–B & D",
+            note: store.lang === "ro" ? "16 puncte rapide cu minimă memorare." : "Quick 16-point exam wins using clean charts & tables.",
+            mastered: m, total: nextSet.questions.length,
+            refresher: false,
+            action: () => startMathRound(nextSet.id)
+          };
+        }
+
+        const ceStats = getStageStats("clues_eu");
+        return {
+          title: store.lang === "ro" ? "Indicii & Uniunea Europeană" : "Map Clues & EU Essentials",
+          tag: "Subiectul I.B–C & III.E",
+          note: ceStats.isMastered
+            ? (store.lang === "ro" ? "Toate etapele live sunt stăpânite! O scurtă recapitulare." : "All live stages mastered! Keep sharp with a quick refresher.")
+            : (store.lang === "ro" ? "Transformă recunoașterea pe hartă în puncte de grilă." : "Turn map recall into exam-style clue & EU points."),
+          mastered: ceStats.mastered, total: ceStats.total,
+          refresher: ceStats.refresher > 0,
+          action: () => startCluesRound()
+        };
+      }
+
+      function statusPillHtml(stats) {
+        if (stats.isMastered) {
+          return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">${store.lang === "ro" ? "Stăpânit" : "Mastered"}</span>`;
+        }
+        if (stats.mastered > 0 || stats.checked > 0 || stats.weak > 0) {
+          return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/35">${store.lang === "ro" ? "În progres" : "In Progress"}</span>`;
+        }
+        return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">${store.lang === "ro" ? "Nou" : "New"}</span>`;
+      }
+
+      function renderHub() {
+        document.getElementById("hub-pool-badge").textContent = `Pool: ${store.pool === "core" ? "Core 45" : "All 47"}`;
+        document.getElementById("lang-en").className = `px-2 py-1 rounded-lg border border-transparent transition-all ${store.lang === "en" ? "seg-active" : "text-slate-400 hover:text-slate-200"}`;
+        document.getElementById("lang-ro").className = `px-2 py-1 rounded-lg border border-transparent transition-all ${store.lang === "ro" ? "seg-active" : "text-slate-400 hover:text-slate-200"}`;
+
+        const rec = computeRecommended();
+        document.getElementById("hero-title").textContent = rec.title;
+        document.getElementById("hero-exam-tag").textContent = rec.tag;
+        document.getElementById("hero-note").textContent = rec.note;
+        document.getElementById("hero-refresher-tag").classList.toggle("hidden", !rec.refresher);
+        const pct = rec.total ? Math.round((rec.mastered / rec.total) * 100) : 0;
+        document.getElementById("hero-progress-fill").style.width = `${pct}%`;
+        document.getElementById("hero-progress-text").textContent = `${rec.mastered} / ${rec.total} ${store.lang === "ro" ? "stăpânite" : "mastered"}`;
+        document.getElementById("hero-meta").textContent = `${rec.total} items · 3 tries each`;
+        document.getElementById("hero-start-btn").onclick = rec.action;
+
+        const weakKeys = getTotalWeakKeys();
+        const weakBar = document.getElementById("weak-bar");
+        weakBar.classList.toggle("hidden", weakKeys.length === 0);
+        if (weakKeys.length > 0) {
+          document.getElementById("weak-bar-text").textContent = store.lang === "ro"
+            ? `${weakKeys.length} elemente de recapitulat salvate.`
+            : `${weakKeys.length} saved weak spot${weakKeys.length === 1 ? "" : "s"} ready for a quick review.`;
+          document.getElementById("btn-review-weak").textContent = store.lang === "ro"
+            ? `Recapitulează (${Math.min(10, weakKeys.length)})`
+            : `Review Weak Spots (${Math.min(10, weakKeys.length)})`;
+        }
+
+        const cStats = getStageStats("countries");
+        const capStats = getStageStats("capitals");
+        const mathStats = getStageStats("math");
+        const ceStats = getStageStats("clues_eu");
+        const poolCount = getActiveCountries().length;
+
+        const regionChips = (mode) => REGIONS.map(r => {
+          const cnt = getActiveCountries().filter(c => c.region === r.id).length;
+          return `<button type="button" data-launch="${mode}:${r.id}" class="chip px-2.5 py-1.5 rounded-xl text-xs font-semibold">${r.label[store.lang]} <span class="opacity-65">${cnt}</span></button>`;
+        }).join("") + `<button type="button" data-launch="${mode}:all" class="chip px-2.5 py-1.5 rounded-xl text-xs font-bold">Full ${poolCount}</button>`;
+
+        const grid = document.getElementById("hub-stages-grid");
+        grid.innerHTML = `
+          <!-- Stage 1 -->
+          <div class="card rounded-2xl p-5 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Stage 1 · LIVE</span>
+                  <span class="text-[10px] text-slate-400">Subiectul I.A–C</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-100 mt-0.5">${store.lang === "ro" ? "Țările Europei" : "Europe Countries"}</h3>
+              </div>
+              ${statusPillHtml(cStats)}
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div class="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-400" style="width:${cStats.pct}%"></div></div>
+              <span class="text-[11px] font-bold text-slate-400 tabular-nums">${cStats.mastered}/${cStats.total}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1">${regionChips("countries")}</div>
+          </div>
+
+          <!-- Stage 2 -->
+          <div class="card rounded-2xl p-5 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Stage 2 · LIVE</span>
+                  <span class="text-[10px] text-slate-400">Subiectul I.A–C</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-100 mt-0.5">${store.lang === "ro" ? "Capitalele Europei" : "Europe Capitals"}</h3>
+              </div>
+              ${statusPillHtml(capStats)}
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div class="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-400" style="width:${capStats.pct}%"></div></div>
+              <span class="text-[11px] font-bold text-slate-400 tabular-nums">${capStats.mastered}/${capStats.total}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1">${regionChips("capitals")}</div>
+          </div>
+
+          <!-- Stage 3 -->
+          <div class="card rounded-2xl p-5 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Stage 3 · LIVE</span>
+                  <span class="text-[10px] text-slate-400">Subiectul III.A–B &amp; D · 16 pts</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-100 mt-0.5">${store.lang === "ro" ? "Grafice & Tabele" : "Chart & Table Math"}</h3>
+              </div>
+              ${statusPillHtml(mathStats)}
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div class="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-400" style="width:${mathStats.pct}%"></div></div>
+              <span class="text-[11px] font-bold text-slate-400 tabular-nums">${mathStats.mastered}/${mathStats.total}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button type="button" data-math="ro_rivers" class="chip px-2.5 py-1.5 rounded-xl text-xs font-semibold">RO Rivers Chart (2022 INS)</button>
+              <button type="button" data-math="md_migration" class="chip px-2.5 py-1.5 rounded-xl text-xs font-semibold">Moldova Migration Table</button>
+              <button type="button" data-math="practice_chart" class="chip px-2.5 py-1.5 rounded-xl text-xs font-semibold">Practice Chart</button>
+              <button type="button" data-math="practice_table" class="chip px-2.5 py-1.5 rounded-xl text-xs font-semibold">Practice Table</button>
+            </div>
+          </div>
+
+          <!-- Stage 4 -->
+          <div class="card rounded-2xl p-5 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Stage 4 · LIVE</span>
+                  <span class="text-[10px] text-slate-400">Subiectul I.B–C &amp; III.E</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-100 mt-0.5">${store.lang === "ro" ? "Indicii & Uniunea Europeană" : "Map Clues & EU Essentials"}</h3>
+              </div>
+              ${statusPillHtml(ceStats)}
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div class="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-400" style="width:${ceStats.pct}%"></div></div>
+              <span class="text-[11px] font-bold text-slate-400 tabular-nums">${ceStats.mastered}/${ceStats.total}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button type="button" id="chip-clues" class="chip px-2.5 py-1.5 rounded-xl text-xs font-semibold">Clue-to-Country (12)</button>
+              <button type="button" id="chip-eu-cards" class="chip px-2.5 py-1.5 rounded-xl text-xs font-semibold">EU Essentials (Cards)</button>
+              <button type="button" id="chip-eu-map" class="chip px-2.5 py-1.5 rounded-xl text-xs font-semibold">EU Map Check (10)</button>
+            </div>
+          </div>
+
+          <!-- Preview cards (NEXT UPDATE) -->
+          ${previewCardHtml("Stage 5 · NEXT UPDATE", "Romania Map (Layered)", "Relief units, rivers & cities >50k · Subiectul II.A–C (20 pts)")}
+          ${previewCardHtml("Stage 6 · NEXT UPDATE", "3-3-4 Speed Buckets", "France, Germany, Italy & Spain speed buckets · Subiectul III.C (10 pts)")}
+          ${previewCardHtml("Stage 7 · NEXT UPDATE", "VS Battle Comparisons", "Comparative climate & relief pair builder · Subiectul I.D & II.D (12 pts)")}
+          ${previewCardHtml("Bonus · NEXT UPDATE", "Mini-Bac Mix", "Mixed exam sprint scored out of 100 · starts with +10 din oficiu")}
+        `;
+
+        grid.querySelectorAll("[data-launch]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const [mode, reg] = btn.dataset.launch.split(":");
+            const regObj = REGIONS.find(r => r.id === reg);
+            const title = `${mode === "capitals" ? (store.lang === "ro" ? "Capitale" : "Capitals") : (store.lang === "ro" ? "Țări" : "Countries")} · ${regObj ? regObj.full[store.lang] : `Full ${poolCount}`}`;
+            startMapRound(mode, reg, title);
+          });
+        });
+
+        grid.querySelectorAll("[data-math]").forEach(btn => {
+          btn.addEventListener("click", () => startMathRound(btn.dataset.math));
+        });
+
+        document.getElementById("chip-clues").addEventListener("click", startCluesRound);
+        document.getElementById("chip-eu-cards").addEventListener("click", startEuCardsRound);
+        document.getElementById("chip-eu-map").addEventListener("click", startEuMapRound);
+      }
+
+      function previewCardHtml(tag, title, desc) {
+        return `
+          <div class="rounded-2xl p-5 bg-slate-900/45 border border-slate-800/70 opacity-75">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${tag}</span>
+            <h3 class="text-base font-bold text-slate-300 mt-1">${title}</h3>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">${desc}</p>
+          </div>
+        `;
+      }
+
+      // =========================================================================
+      // MAP ENGINE (D3.js + TopoJSON)
+      // =========================================================================
+      let mapLoaded = false;
+      let svg, gMain, gBg, gEurope, gHalos, gRadar, gMarkers;
+      let projection, pathGenerator, zoomBehavior;
+      let worldFeatures = [], countryFeatureMap = {};
+      let currentZoomScale = 1;
+
+      async function ensureMapLoaded() {
+        if (mapLoaded) return true;
+        const loader = document.getElementById("map-loader");
+        const msg = document.getElementById("map-loader-msg");
+        const spinner = document.getElementById("map-spinner");
+        const retry = document.getElementById("map-retry");
+        const back = document.getElementById("map-back-hub");
+
+        loader.classList.remove("hidden");
+        spinner.classList.remove("hidden");
+        retry.classList.add("hidden");
+        back.classList.add("hidden");
+        msg.textContent = "Loading European cartography…";
+
+        for (const url of TOPO_URLS) {
+          try {
+            if (typeof d3 === "undefined" || typeof topojson === "undefined") {
+              throw new Error("D3/TopoJSON missing");
+            }
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const topo = await res.json();
+            const geo = topojson.feature(topo, topo.objects.countries);
+            worldFeatures = geo.features || [];
+
+            countryFeatureMap = {};
+            COUNTRIES.forEach(c => {
+              let feat = null;
+              if (c.id) feat = worldFeatures.find(f => f.id != null && String(f.id).padStart(3, "0") === c.id);
+              if (!feat && c.nameMatch) feat = worldFeatures.find(f => normalize(f.properties?.name) === normalize(c.nameMatch));
+              if (!feat) feat = worldFeatures.find(f => normalize(f.properties?.name) === normalize(c.nameEn));
+              if (feat) countryFeatureMap[c.nameEn] = feat;
+            });
+
+            initSvg();
+            mapLoaded = true;
+            loader.classList.add("hidden");
+            return true;
+          } catch (err) {
+            console.warn("Map load attempt failed:", url, err);
+          }
+        }
+
+        spinner.classList.add("hidden");
+        msg.textContent = "Could not load map data from CDN. Check your connection and retry.";
+        retry.classList.remove("hidden");
+        back.classList.remove("hidden");
+        return false;
+      }
+
+      function computeProjection(w, h) {
+        const bounds = { type: "MultiPoint", coordinates: [[-24.5, 34.0], [47.0, 70.5], [-24.5, 70.5], [47.0, 34.0]] };
+        const proj = d3.geoAzimuthalEqualArea().rotate([-14, -52, 0]);
+        proj.fitExtent([[Math.max(16, w * 0.03), Math.max(46, h * 0.08)], [w - Math.max(16, w * 0.03), h - Math.max(150, h * 0.25)]], bounds);
+        proj.clipExtent([[0, 0], [w, h]]);
+        return proj;
+      }
+
+      function initSvg() {
+        const vp = document.getElementById("map-viewport");
+        const w = vp.clientWidth || window.innerWidth;
+        const h = vp.clientHeight || window.innerHeight - 60;
+
+        svg = d3.select("#map-svg").attr("viewBox", `0 0 ${w} ${h}`);
+        svg.selectAll("*").remove();
+
+        gMain = svg.append("g");
+        gBg = gMain.append("g");
+        gEurope = gMain.append("g");
+        gHalos = gMain.append("g");
+        gRadar = gMain.append("g");
+        gMarkers = gMain.append("g");
+
+        projection = computeProjection(w, h);
+        pathGenerator = d3.geoPath().projection(projection);
+
+        const playableFeats = new Set(Object.values(countryFeatureMap));
+        gBg.selectAll("path")
+          .data(worldFeatures.filter(f => !playableFeats.has(f)))
+          .enter().append("path")
+          .attr("class", "terrain-bg")
+          .attr("d", pathGenerator);
+
+        const euData = COUNTRIES.filter(c => countryFeatureMap[c.nameEn]).map(c => ({ country: c, feature: countryFeatureMap[c.nameEn] }));
+        gEurope.selectAll("path")
+          .data(euData, d => d.country.nameEn)
+          .enter().append("path")
+          .attr("class", "country-shape interactive")
+          .attr("d", d => pathGenerator(d.feature))
+          .on("click", (_, d) => onMapCountryClick(d.country))
+          .on("mousemove", (e, d) => onMapHover(e, d.country))
+          .on("mouseleave", hideTooltip);
+
+        COUNTRIES.filter(c => c.halo).forEach(c => {
+          const pt = projection(c.halo);
+          if (!pt) return;
+          gHalos.append("circle").attr("class", "cyprus-halo").attr("data-name", c.nameEn).attr("cx", pt[0]).attr("cy", pt[1]).attr("r", 15);
+        });
+
+        const markerList = COUNTRIES.filter(c => c.marker || (c.fallbackMarker && !countryFeatureMap[c.nameEn]));
+        gMarkers.selectAll("circle")
+          .data(markerList, d => d.nameEn)
+          .enter().append("circle")
+          .attr("class", "micro-marker")
+          .attr("cx", d => (projection(d.marker || d.fallbackMarker) || [-9999])[0])
+          .attr("cy", d => (projection(d.marker || d.fallbackMarker) || [-9999, -9999])[1])
+          .attr("r", 5.2)
+          .on("click", (_, d) => onMapCountryClick(d))
+          .on("mousemove", (e, d) => onMapHover(e, d))
+          .on("mouseleave", hideTooltip);
+
+        zoomBehavior = d3.zoom().scaleExtent([0.85, 16]).on("zoom", e => {
+          currentZoomScale = e.transform.k;
+          gMain.attr("transform", e.transform);
+          const s = Math.sqrt(currentZoomScale);
+          gEurope.selectAll("path").style("stroke-width", `${Math.max(0.28, 0.72 / s)}px`);
+          gMarkers.selectAll("circle").attr("r", Math.max(1.8, 5.2 / s));
+        });
+        svg.call(zoomBehavior);
+      }
+
+      window.addEventListener("resize", () => {
+        if (!mapLoaded || currentView !== "map") return;
+        const vp = document.getElementById("map-viewport");
+        const w = vp.clientWidth || window.innerWidth;
+        const h = vp.clientHeight || window.innerHeight - 60;
+        svg.attr("viewBox", `0 0 ${w} ${h}`);
+        projection = computeProjection(w, h);
+        pathGenerator = d3.geoPath().projection(projection);
+        gBg.selectAll("path").attr("d", pathGenerator);
+        gEurope.selectAll("path").attr("d", d => pathGenerator(d.feature));
+        gHalos.selectAll("circle.cyprus-halo").each(function () {
+          const c = COUNTRIES.find(x => x.nameEn === d3.select(this).attr("data-name"));
+          const pt = c?.halo ? projection(c.halo) : null;
+          if (pt) d3.select(this).attr("cx", pt[0]).attr("cy", pt[1]);
+        });
+        gMarkers.selectAll("circle.micro-marker")
+          .attr("cx", d => (projection(d.marker || d.fallbackMarker) || [-9999])[0])
+          .attr("cy", d => (projection(d.marker || d.fallbackMarker) || [-9999, -9999])[1]);
+      });
+
+      function onMapHover(e, country) {
+        if (!activeRound || activeRound.type !== "map") return;
+        const res = activeRound.results[country.nameEn];
+        const tt = document.getElementById("tooltip");
+        if (!res && activeRound.mode !== "clues") { hideTooltip(); return; }
+        if (!res && activeRound.mode === "clues") {
+          document.getElementById("tt-title").textContent = displayCountry(country);
+          document.getElementById("tt-sub").textContent = store.lang === "ro" ? "Click pentru a alege" : "Click to guess";
+          document.getElementById("tt-badge").classList.add("hidden");
+        } else {
+          const col = RESULT_COLORS[res.status];
+          document.getElementById("tt-title").textContent = displayCountry(country);
+          document.getElementById("tt-sub").textContent = `${store.lang === "ro" ? "Capitala" : "Capital"}: ${displayCapital(country)}`;
+          const b = document.getElementById("tt-badge");
+          b.textContent = RESULT_LABELS[store.lang][res.status];
+          b.style.background = `${col}22`; b.style.color = col; b.style.border = `1px solid ${col}55`;
+          b.classList.remove("hidden");
+        }
+        tt.classList.remove("hidden");
+        tt.style.left = `${Math.min(window.innerWidth - 220, e.clientX + 14)}px`;
+        tt.style.top = `${Math.min(window.innerHeight - 90, e.clientY + 14)}px`;
+      }
+      function hideTooltip() { document.getElementById("tooltip").classList.add("hidden"); }
+
+      function updateMapColors() {
+        if (!mapLoaded || !activeRound) return;
+        const item = activeRound.items[activeRound.index];
+        const targetName = (!activeRound.transitioning && item && activeRound.mode !== "clues") ? item.country.nameEn : null;
+        const poolSet = new Set(getActiveCountries().map(c => c.nameEn));
+
+        gEurope.selectAll("path.country-shape").each(function (d) {
+          const sel = d3.select(this);
+          const name = d.country.nameEn;
+          const res = activeRound.results[name];
+          const isTarget = name === targetName;
+          sel.classed("active-target", isTarget);
+          if (!poolSet.has(name)) sel.style("fill", "#0f172a").style("stroke", "#1e293b");
+          else if (isTarget) sel.style("fill", null).style("stroke", null);
+          else if (res) sel.style("fill", RESULT_COLORS[res.status]).style("stroke", "#0b1120");
+          else sel.style("fill", null).style("stroke", null);
+        });
+        gEurope.selectAll("path.active-target").raise();
+
+        gMarkers.selectAll("circle.micro-marker").each(function (d) {
+          const sel = d3.select(this);
+          const res = activeRound.results[d.nameEn];
+          const isTarget = d.nameEn === targetName;
+          sel.classed("active-target", isTarget);
+          if (isTarget) sel.style("fill", null).style("stroke", null);
+          else if (res) sel.style("fill", RESULT_COLORS[res.status]).style("stroke", "#0b1120");
+          else sel.style("fill", null).style("stroke", null);
+        });
+
+        gHalos.selectAll("circle.cyprus-halo")
+          .classed("active-halo", function () { return d3.select(this).attr("data-name") === targetName; })
+          .style("opacity", store.pool === "core" ? 0 : 1);
+
+        gRadar.selectAll("*").remove();
+        if (targetName) {
+          const c = COUNTRIES.find(x => x.nameEn === targetName);
+          const coords = c?.marker || c?.halo || (c?.fallbackMarker && !countryFeatureMap[c.nameEn] ? c.fallbackMarker : null);
+          const pt = coords ? projection(coords) : null;
+          if (pt) {
+            gRadar.append("circle").attr("class", "radar-ring").attr("cx", pt[0]).attr("cy", pt[1]).attr("r", c.halo ? 13 : 7);
+          }
+        }
+      }
+
+      function focusTargetOnMap(country) {
+        if (!autoZoom || !country || !svg || !zoomBehavior) return;
+        const vp = document.getElementById("map-viewport");
+        const w = vp.clientWidth || window.innerWidth;
+        const h = vp.clientHeight || window.innerHeight - 60;
+        let pt = null, scale = 2.6;
+        if (country.marker || country.halo || (country.fallbackMarker && !countryFeatureMap[country.nameEn])) {
+          pt = projection(country.marker || country.halo || country.fallbackMarker);
+          scale = country.halo ? 3.5 : 4.5;
+        } else if (countryFeatureMap[country.nameEn]) {
+          pt = pathGenerator.centroid(countryFeatureMap[country.nameEn]);
+        }
+        if (!pt || isNaN(pt[0])) return;
+        svg.transition().duration(600).call(zoomBehavior.transform, d3.zoomIdentity.translate(w / 2, h / 2 - 40).scale(scale).translate(-pt[0], -pt[1]));
+      }
+
+      // =========================================================================
+      // LAUNCHERS: MAP ROUNDS (Stages 1, 2, 4) & CARD ROUNDS (Stages 3, 4)
+      // =========================================================================
+      async function startMapRound(mode, regionId, title, customItems = null) {
+        const ok = await ensureMapLoaded();
+        if (!ok) return;
+
+        let items = customItems;
+        if (!items) {
+          const pool = regionId === "all" ? getActiveCountries() : getActiveCountries().filter(c => c.region === regionId);
+          items = shuffle(pool).map(c => ({
+            key: `${mode === "capitals" ? "capital" : "country"}:${c.nameEn}`,
+            country: c
+          }));
+        }
+
+        roundCounter++;
+        activeRound = {
+          id: `r${roundCounter}_${Date.now()}`,
+          type: "map",
+          stageId: mode === "capitals" ? "capitals" : mode === "clues" || mode === "eu_map" ? "clues_eu" : "countries",
+          mode, title,
+          regionId,
+          items,
+          index: 0,
+          triesLeft: 3,
+          wrongGuesses: [],
+          hintLevel: 0,
+          transitioning: false,
+          results: {},
+          rows: [],
+          deltaChecked: 0,
+          deltaMastered: 0
+        };
+
+        document.getElementById("nav-round-title").textContent = title;
+        document.getElementById("summary-modal").classList.add("hidden");
+        document.getElementById("inspect-bar").classList.add("hidden");
+        document.getElementById("prompt-dock").classList.remove("hidden");
+        showView("map");
+        svg.transition().duration(300).call(zoomBehavior.transform, d3.zoomIdentity);
+        loadMapQuestion();
+      }
+
+      function startCluesRound() {
+        const items = shuffle(CLUES).map(cl => {
+          const c = COUNTRIES.find(x => x.nameEn === cl.target);
+          return { key: `clue:${cl.id}`, clue: cl, country: c };
+        });
+        startMapRound("clues", "all", store.lang === "ro" ? "Indicii pe hartă (12)" : "Clue-to-Country (12)", items);
+      }
+
+      function startEuMapRound() {
+        const items = shuffle(EU_MAP_CHECKS).map(e => {
+          const c = COUNTRIES.find(x => x.nameEn === e.target);
+          return { key: `eumap:${e.id}`, euCheck: e, country: c };
+        });
+        startMapRound("eu_map", "all", store.lang === "ro" ? "Verificare UE pe hartă" : "EU Map Check (10)", items);
+      }
+
+      function startWeakReview() {
+        const weakKeys = shuffle(getTotalWeakKeys()).slice(0, 10);
+        if (!weakKeys.length) return;
+        const first = weakKeys[0];
+        if (first.startsWith("country:") || first.startsWith("capital:")) {
+          const mode = first.startsWith("capital:") ? "capitals" : "countries";
+          const items = weakKeys
+            .filter(k => k.startsWith(`${mode === "capitals" ? "capital" : "country"}:`))
+            .map(k => {
+              const name = k.split(":")[1];
+              const c = COUNTRIES.find(x => x.nameEn === name);
+              return c ? { key: k, country: c } : null;
+            }).filter(Boolean);
+          if (items.length) { startMapRound(mode, "all", "Focus Review · Weak Spots", items); return; }
+        }
+        startMathRound("ro_rivers");
+      }
+
+      function loadMapQuestion() {
+        const item = activeRound.items[activeRound.index];
+        if (!item) { finishRound(); return; }
+
+        activeRound.triesLeft = 3;
+        activeRound.wrongGuesses = [];
+        activeRound.hintLevel = 0;
+        activeRound.transitioning = false;
+
+        document.getElementById("hint-box").classList.add("hidden");
+        document.getElementById("btn-hint").classList.toggle("hidden", activeRound.mode === "eu_map");
+        document.getElementById("btn-skip").classList.remove("hidden");
+        document.getElementById("feedback-text").textContent = "";
+        document.getElementById("feedback-text").className = "text-xs font-medium text-slate-400 truncate";
+
+        const form = document.getElementById("guess-form");
+        const choices = document.getElementById("map-choices");
+        const sub = document.getElementById("prompt-sub");
+        const input = document.getElementById("guess-input");
+        const submit = document.getElementById("btn-submit");
+
+        document.getElementById("micro-pill").classList.toggle("hidden", !(item.country.marker && activeRound.mode !== "clues"));
+        document.getElementById("clue-pill").classList.toggle("hidden", activeRound.mode !== "clues");
+
+        if (activeRound.mode === "eu_map") {
+          form.classList.add("hidden");
+          sub.classList.add("hidden");
+          choices.classList.remove("hidden");
+          document.getElementById("prompt-label").textContent = store.lang === "ro"
+            ? `Este ${displayCountry(item.country)} stat membru UE?`
+            : `Is ${displayCountry(item.country)} an EU member state?`;
+          choices.innerHTML = `
+            <button type="button" data-eu="true" class="flex-1 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-bold text-sm">${store.lang === "ro" ? "Da (UE)" : "Yes (EU)"}</button>
+            <button type="button" data-eu="false" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-slate-200 font-bold text-sm">${store.lang === "ro" ? "Nu" : "No"}</button>
+          `;
+          choices.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+            const guess = b.dataset.eu === "true";
+            resolveMapItem(guess === item.euCheck.isEU ? 1 : "fail");
+          }));
+        } else {
+          choices.classList.add("hidden");
+          form.classList.remove("hidden");
+          input.value = ""; input.disabled = false;
+          submit.textContent = "Submit";
+          submit.className = "px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm whitespace-nowrap";
+
+          if (activeRound.mode === "clues") {
+            document.getElementById("prompt-label").textContent = store.lang === "ro" ? "Găsește țara pe hartă:" : "Find the country:";
+            sub.textContent = item.clue[store.lang];
+            sub.classList.remove("hidden");
+            input.placeholder = store.lang === "ro" ? "Click pe hartă sau scrie țara…" : "Click on map or type country…";
+          } else if (activeRound.mode === "capitals") {
+            sub.classList.add("hidden");
+            document.getElementById("prompt-label").textContent = store.lang === "ro"
+              ? `Capitala: ${displayCountry(item.country)}`
+              : `Capital of ${displayCountry(item.country)}`;
+            input.placeholder = store.lang === "ro" ? "Scrie capitala (EN sau RO)…" : "Type capital (EN or RO)…";
+          } else {
+            sub.classList.add("hidden");
+            document.getElementById("prompt-label").textContent = store.lang === "ro" ? "Numește țara evidențiată" : "Name the highlighted country";
+            input.placeholder = store.lang === "ro" ? "Scrie țara (EN sau RO)…" : "Type country (EN or RO)…";
+          }
+          if (window.innerWidth > 640) requestAnimationFrame(() => input.focus());
+        }
+
+        updateTryPips("try-pips", activeRound.triesLeft);
+        updateMapCounters();
+        updateMapColors();
+        if (activeRound.mode !== "clues") focusTargetOnMap(item.country);
+      }
+
+      function onMapCountryClick(country) {
+        if (!activeRound || activeRound.type !== "map" || activeRound.mode !== "clues" || activeRound.transitioning) return;
+        const item = activeRound.items[activeRound.index];
+        if (country.nameEn === item.country.nameEn) {
+          resolveMapItem(4 - activeRound.triesLeft);
+        } else {
+          handleWrongMapGuess(normalize(country.nameEn), displayCountry(country));
+        }
+      }
+
+      function handleWrongMapGuess(norm, label = null) {
+        if (activeRound.wrongGuesses.includes(norm)) {
+          const fb = document.getElementById("feedback-text");
+          fb.textContent = "Already tried — try a different guess";
+          fb.className = "text-xs font-semibold text-amber-300 truncate";
+          return;
+        }
+        activeRound.wrongGuesses.push(norm);
+        activeRound.triesLeft--;
+        updateTryPips("try-pips", activeRound.triesLeft);
+        const inp = document.getElementById("guess-input");
+        inp.classList.remove("shake"); void inp.offsetWidth; inp.classList.add("shake");
+        inp.value = "";
+        if (activeRound.triesLeft <= 0) {
+          resolveMapItem("fail");
+        } else {
+          playTone("err");
+          const fb = document.getElementById("feedback-text");
+          fb.textContent = label ? `${label} — ${activeRound.triesLeft} tries left` : `Not quite — ${activeRound.triesLeft} ${activeRound.triesLeft === 1 ? "try" : "tries"} left`;
+          fb.className = "text-xs font-semibold text-red-400 truncate";
+        }
+      }
+
+      function resolveMapItem(status) {
+        if (activeRound.transitioning) return;
+        const item = activeRound.items[activeRound.index];
+        activeRound.transitioning = true;
+        activeRound.results[item.country.nameEn] = { status };
+        const { prevState, nextState } = recordResult(item.key, status, activeRound.id);
+        if (prevState !== "checked" && nextState === "checked") activeRound.deltaChecked++;
+        if (prevState !== "mastered" && nextState === "mastered") activeRound.deltaMastered++;
+
+        activeRound.rows.push({
+          title: `${displayCountry(item.country)} — ${displayCapital(item.country)}`,
+          sub: item.clue ? item.clue[store.lang] : (activeRound.mode === "eu_map" ? (item.euCheck.isEU ? "EU Member (27)" : "Non-EU") : item.country.region.toUpperCase()),
+          status,
+          item
+        });
+
+        updateMapCounters();
+        updateMapColors();
+        const fb = document.getElementById("feedback-text");
+        const btn = document.getElementById("btn-submit");
+        document.getElementById("guess-input").disabled = true;
+        document.getElementById("btn-hint").classList.add("hidden");
+        document.getElementById("btn-skip").classList.add("hidden");
+        btn.textContent = "Next →";
+
+        if (status === "fail") {
+          playTone("err");
+          fb.innerHTML = `<span class="text-red-400 font-bold">${RESULT_LABELS[store.lang].fail}</span> · ${activeRound.mode === "capitals" ? displayCapital(item.country) : displayCountry(item.country)}`;
+        } else {
+          playTone("ok");
+          fb.innerHTML = `<span class="text-emerald-400 font-bold">&#10003; ${RESULT_LABELS[store.lang][status]}</span> · ${activeRound.mode === "capitals" ? displayCapital(item.country) : displayCountry(item.country)}`;
+        }
+
+        if (activeRound.mode === "eu_map") {
+          document.getElementById("map-choices").querySelectorAll("button").forEach(b => b.disabled = true);
+          setTimeout(advanceRound, 800);
+        } else {
+          setTimeout(advanceRound, status === "fail" ? 1300 : 750);
+        }
+      }
+
+      function updateMapCounters() {
+        let c1 = 0, c2 = 0, c3 = 0, cf = 0;
+        activeRound.rows.forEach(r => {
+          if (r.status === 1) c1++; else if (r.status === 2) c2++; else if (r.status === 3) c3++; else cf++;
+        });
+        const total = activeRound.items.length;
+        document.getElementById("map-c1").textContent = c1;
+        document.getElementById("map-c2").textContent = c2;
+        document.getElementById("map-c3").textContent = c3;
+        document.getElementById("map-cf").textContent = cf;
+        document.getElementById("map-progress").textContent = `${activeRound.rows.length}/${total}`;
+        updateProgressBars(c1, c2, c3, cf, total);
+      }
+
+      function updateProgressBars(c1, c2, c3, cf, total) {
+        const pct = v => (total ? `${(v / total) * 100}%` : "0%");
+        document.getElementById("bar-1").style.width = pct(c1);
+        document.getElementById("bar-2").style.width = pct(c2);
+        document.getElementById("bar-3").style.width = pct(c3);
+        document.getElementById("bar-fail").style.width = pct(cf);
+      }
+
+      function updateTryPips(elId, left) {
+        const pips = document.getElementById(elId).children;
+        for (let i = 0; i < 3; i++) {
+          pips[i].className = i < left
+            ? "w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.85)]"
+            : "w-2.5 h-2.5 rounded-full bg-red-500/35 border border-red-400/50";
+        }
+      }
+
+      function advanceRound() {
+        if (!activeRound) return;
+        activeRound.index++;
+        if (activeRound.index >= activeRound.items.length) finishRound();
+        else if (activeRound.type === "map") loadMapQuestion();
+        else loadCardQuestion();
+      }
+
+      // =========================================================================
+      // CARD ENGINE (Stage 3 Math & Stage 4 EU Essentials)
+      // =========================================================================
+      function startMathRound(setId) {
+        const set = MATH_SETS[setId];
+        roundCounter++;
+        activeRound = {
+          id: `r${roundCounter}_${Date.now()}`,
+          type: "card",
+          stageId: "math",
+          mode: "math",
+          set,
+          title: set.title[store.lang],
+          items: set.questions.map(q => ({ key: `math:${q.id}`, q })),
+          index: 0,
+          triesLeft: 3,
+          transitioning: false,
+          rows: [],
+          deltaChecked: 0,
+          deltaMastered: 0
+        };
+        document.getElementById("nav-round-title").textContent = activeRound.title;
+        document.getElementById("summary-modal").classList.add("hidden");
+        showView("card");
+        loadCardQuestion();
+      }
+
+      function startEuCardsRound() {
+        roundCounter++;
+        activeRound = {
+          id: `r${roundCounter}_${Date.now()}`,
+          type: "card",
+          stageId: "clues_eu",
+          mode: "eu_cards",
+          title: store.lang === "ro" ? "Uniunea Europeană — Întrebări rapide" : "EU Essentials",
+          items: EU_CARDS.map(q => ({ key: `eu:${q.id}`, q })),
+          index: 0,
+          triesLeft: 3,
+          transitioning: false,
+          rows: [],
+          deltaChecked: 0,
+          deltaMastered: 0
+        };
+        document.getElementById("nav-round-title").textContent = activeRound.title;
+        document.getElementById("summary-modal").classList.add("hidden");
+        showView("card");
+        loadCardQuestion();
+      }
+
+      function renderBarChartSvg(set) {
+        const w = 580, h = 230, padL = 48, padB = 34, padT = 16, padR = 16;
+        const chartW = w - padL - padR, chartH = h - padT - padB;
+        const yMax = set.yMax, step = set.gridStep;
+        let lines = "";
+        for (let v = 0; v <= yMax; v += step) {
+          const y = padT + chartH - (v / yMax) * chartH;
+          const major = v % 200 === 0;
+          lines += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="${major ? "rgba(148,163,184,0.3)" : "rgba(148,163,184,0.1)"}" stroke-width="${major ? 1 : 0.7}"/>`;
+          if (major) lines += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="11">${v}</text>`;
+        }
+        const slot = chartW / set.bars.length;
+        const bw = slot * 0.54;
+        const bars = set.bars.map((b, i) => {
+          const bh = (b.value / yMax) * chartH;
+          const x = padL + i * slot + (slot - bw) / 2;
+          const y = padT + chartH - bh;
+          return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="6" fill="url(#barGrad)"/>
+                  <text x="${x + bw / 2}" y="${h - 12}" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">${b.label}</text>`;
+        }).join("");
+        return `<svg viewBox="0 0 ${w} ${h}" class="w-full h-auto">
+          <defs><linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#6366f1"/></linearGradient></defs>
+          ${lines}${bars}
+        </svg>`;
+      }
+
+      function loadCardQuestion() {
+        const item = activeRound.items[activeRound.index];
+        if (!item) { finishRound(); return; }
+        const q = item.q;
+        activeRound.triesLeft = 3;
+        activeRound.transitioning = false;
+
+        document.getElementById("card-badge").textContent = activeRound.set ? activeRound.set.badge : "Subiectul III.E";
+        document.getElementById("card-synthetic-badge").classList.toggle("hidden", !(activeRound.set && activeRound.set.synthetic));
+        document.getElementById("card-title").textContent = activeRound.title;
+        document.getElementById("card-sub").textContent = activeRound.set?.visualType === "bar" ? "Read the bar chart carefully (±15 km accepted)." : "";
+        document.getElementById("card-step-text").textContent = `${activeRound.index + 1} / ${activeRound.items.length}`;
+        updateTryPips("card-pips", activeRound.triesLeft);
+
+        const vis = document.getElementById("card-visual");
+        if (activeRound.set?.visualType === "bar") {
+          vis.classList.remove("hidden");
+          vis.innerHTML = renderBarChartSvg(activeRound.set);
+        } else if (activeRound.set?.visualType === "table") {
+          vis.classList.remove("hidden");
+          vis.innerHTML = `<table class="w-full text-sm text-left border-collapse">
+            <thead><tr class="border-b border-slate-700">${activeRound.set.headers.map(h => `<th class="py-2 px-3 text-slate-400 font-bold">${h}</th>`).join("")}</tr></thead>
+            <tbody>${activeRound.set.rows.map(r => `<tr class="border-b border-slate-800/70"><td class="py-2.5 px-3 font-semibold text-slate-200">${r.label[store.lang]}</td>${r.vals.map(v => `<td class="py-2.5 px-3 font-bold text-sky-300 tabular-nums">${v}</td>`).join("")}</tr>`).join("")}</tbody>
+          </table>`;
+        } else {
+          vis.classList.add("hidden");
+        }
+
+        document.getElementById("card-question").textContent = q.prompt[store.lang];
+        const area = document.getElementById("card-answer-area");
+        const fb = document.getElementById("card-feedback");
+        fb.classList.add("hidden");
+        const submit = document.getElementById("card-submit");
+        submit.textContent = "Submit";
+        submit.classList.remove("hidden");
+        document.getElementById("card-skip").classList.remove("hidden");
+
+        if (q.kind === "text" || q.kind === "num") {
+          area.innerHTML = `<input id="card-inp-1" type="text" placeholder="${q.kind === "num" ? "Enter number…" : "Type answer…"}" class="w-full bg-slate-950/85 border border-slate-700 focus:border-sky-400 rounded-xl px-4 py-3 text-slate-100 outline-none" />`;
+        } else if (q.kind === "name_num") {
+          area.innerHTML = `<div class="grid sm:grid-cols-2 gap-2.5">
+            <input id="card-inp-1" type="text" placeholder="River name…" class="bg-slate-950/85 border border-slate-700 focus:border-sky-400 rounded-xl px-4 py-3 text-slate-100 outline-none" />
+            <input id="card-inp-2" type="text" placeholder="Length (km)…" class="bg-slate-950/85 border border-slate-700 focus:border-sky-400 rounded-xl px-4 py-3 text-slate-100 outline-none" />
+          </div>`;
+        } else if (q.kind === "dual_text") {
+          area.innerHTML = `<div class="grid sm:grid-cols-2 gap-2.5">
+            <input id="card-inp-1" type="text" placeholder="${q.placeholders[0][store.lang]}" class="bg-slate-950/85 border border-slate-700 focus:border-sky-400 rounded-xl px-4 py-3 text-slate-100 outline-none" />
+            <input id="card-inp-2" type="text" placeholder="${q.placeholders[1][store.lang]}" class="bg-slate-950/85 border border-slate-700 focus:border-sky-400 rounded-xl px-4 py-3 text-slate-100 outline-none" />
+          </div>`;
+        } else if (q.kind === "mcq") {
+          submit.classList.add("hidden");
+          area.innerHTML = `<div class="grid gap-2">${q.options.map((opt, idx) =>
+            `<button type="button" data-idx="${idx}" class="card-opt text-left px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-sm font-semibold text-slate-200 transition-colors">${opt[store.lang]}</button>`
+          ).join("")}</div>`;
+          area.querySelectorAll(".card-opt").forEach(btn => btn.addEventListener("click", () => {
+            const opt = q.options[Number(btn.dataset.idx)];
+            if (opt.correct) resolveCardItem(4 - activeRound.triesLeft);
+            else {
+              btn.classList.add("border-red-500/60", "bg-red-500/10");
+              btn.disabled = true;
+              wrongCardTry();
+            }
+          }));
+        }
+        updateCardCounters();
+      }
+
+      function wrongCardTry() {
+        activeRound.triesLeft--;
+        updateTryPips("card-pips", activeRound.triesLeft);
+        if (activeRound.triesLeft <= 0) {
+          resolveCardItem("fail");
+        } else {
+          playTone("err");
+          const fb = document.getElementById("card-feedback");
+          fb.className = "rounded-2xl px-4 py-2.5 text-xs font-semibold bg-red-500/10 border border-red-400/30 text-red-300";
+          fb.textContent = `Not quite — ${activeRound.triesLeft} ${activeRound.triesLeft === 1 ? "try" : "tries"} left.`;
+          fb.classList.remove("hidden");
+        }
+      }
+
+      function submitCard() {
+        if (!activeRound || activeRound.type !== "card") return;
+        if (activeRound.transitioning) { advanceRound(); return; }
+        const q = activeRound.items[activeRound.index].q;
+        const v1 = document.getElementById("card-inp-1")?.value || "";
+        const v2 = document.getElementById("card-inp-2")?.value || "";
+
+        let ok = false;
+        if (q.kind === "text") ok = matchesAny(v1, [q.answer]);
+        else if (q.kind === "num") {
+          const n = parseNumeric(v1);
+          ok = !isNaN(n) && (Math.abs(n - q.numAnswer) <= (q.tol || 0) || (q.acceptAbs && Math.abs(n) === Math.abs(q.numAnswer)));
+        } else if (q.kind === "name_num") {
+          const n = parseNumeric(v2);
+          ok = matchesAny(v1, q.nameAnswers) && !isNaN(n) && Math.abs(n - q.numAnswer) <= (q.tol || 0);
+        } else if (q.kind === "dual_text") {
+          const hitA = q.validSet.findIndex(grp => matchesAny(v1, grp));
+          const hitB = q.validSet.findIndex(grp => matchesAny(v2, grp));
+          ok = hitA !== -1 && hitB !== -1 && hitA !== hitB;
+        }
+
+        if (ok) resolveCardItem(4 - activeRound.triesLeft);
+        else wrongCardTry();
+      }
+
+      function resolveCardItem(status) {
+        if (activeRound.transitioning) return;
+        const item = activeRound.items[activeRound.index];
+        activeRound.transitioning = true;
+        const { prevState, nextState } = recordResult(item.key, status, activeRound.id);
+        if (prevState !== "checked" && nextState === "checked") activeRound.deltaChecked++;
+        if (prevState !== "mastered" && nextState === "mastered") activeRound.deltaMastered++;
+
+        activeRound.rows.push({
+          title: item.q.prompt[store.lang],
+          sub: item.q.explain[store.lang],
+          status,
+          item
+        });
+
+        const fb = document.getElementById("card-feedback");
+        const colCls = status === "fail"
+          ? "bg-red-500/15 border-red-400/35 text-red-200"
+          : "bg-emerald-500/15 border-emerald-400/35 text-emerald-200";
+        fb.className = `rounded-2xl px-4 py-3 text-sm font-medium border ${colCls}`;
+        fb.innerHTML = `<strong>${RESULT_LABELS[store.lang][status]}</strong> — ${item.q.explain[store.lang]}`;
+        fb.classList.remove("hidden");
+
+        playTone(status === "fail" ? "err" : "ok");
+        document.getElementById("card-skip").classList.add("hidden");
+        const submit = document.getElementById("card-submit");
+        submit.classList.remove("hidden");
+        submit.textContent = "Next →";
+        updateCardCounters();
+      }
+
+      function updateCardCounters() {
+        let c1 = 0, c2 = 0, c3 = 0, cf = 0;
+        activeRound.rows.forEach(r => {
+          if (r.status === 1) c1++; else if (r.status === 2) c2++; else if (r.status === 3) c3++; else cf++;
+        });
+        updateProgressBars(c1, c2, c3, cf, activeRound.items.length);
+      }
+
+      // =========================================================================
+      // SUMMARY MODAL
+      // =========================================================================
+      function finishRound() {
+        let c1 = 0, c2 = 0, c3 = 0, cf = 0;
+        activeRound.rows.forEach(r => {
+          if (r.status === 1) c1++; else if (r.status === 2) c2++; else if (r.status === 3) c3++; else cf++;
+        });
+        const total = activeRound.rows.length || 1;
+        document.getElementById("sum-title").textContent = activeRound.title;
+        document.getElementById("sum-sub").textContent = `${total} items completed`;
+        document.getElementById("sum-rate").textContent = `${Math.round((c1 / total) * 100)}%`;
+        document.getElementById("sum-1").textContent = c1;
+        document.getElementById("sum-2").textContent = c2;
+        document.getElementById("sum-3").textContent = c3;
+        document.getElementById("sum-fail").textContent = cf;
+
+        const delta = document.getElementById("sum-delta");
+        delta.innerHTML = `
+          ${activeRound.deltaChecked > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">+${activeRound.deltaChecked} Checked Once</span>` : ""}
+          ${activeRound.deltaMastered > 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">+${activeRound.deltaMastered} Mastered</span>` : ""}
+        `;
+
+        // Single dedicated image slot with graceful hide on error
+        const wrap = document.getElementById("summary-img-wrap");
+        const img = document.getElementById("summary-cat-img");
+        wrap.classList.remove("hidden");
+        img.onerror = () => wrap.classList.add("hidden");
+        img.src = SUMMARY_IMAGE_SRC;
+
+        const stageStats = getStageStats(activeRound.stageId);
+        document.getElementById("sum-mastered-banner").classList.toggle("hidden", !stageStats.isMastered);
+
+        const not1 = activeRound.rows.filter(r => r.status !== 1);
+        const missed = activeRound.rows.filter(r => r.status === "fail");
+        document.getElementById("sum-replay-not1").classList.toggle("hidden", not1.length === 0);
+        document.getElementById("sum-retry-missed").classList.toggle("hidden", missed.length === 0);
+        document.getElementById("sum-inspect").classList.toggle("hidden", activeRound.type !== "map");
+
+        summaryFilter = "all";
+        renderSummaryList();
+        document.getElementById("summary-modal").classList.remove("hidden");
+      }
+
+      function renderSummaryList() {
+        const list = document.getElementById("sum-list");
+        let rows = activeRound.rows;
+        if (summaryFilter === "not1") rows = rows.filter(r => r.status !== 1);
+        if (summaryFilter === "fail") rows = rows.filter(r => r.status === "fail");
+
+        list.innerHTML = rows.length ? rows.map(r => {
+          const col = RESULT_COLORS[r.status];
+          return `<div class="flex items-start justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-100">${r.title}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${r.sub}</div>
+            </div>
+            <span class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full" style="background:${col}22;color:${col};border:1px solid ${col}55;">${RESULT_LABELS[store.lang][r.status]}</span>
+          </div>`;
+        }).join("") : `<div class="py-6 text-center text-xs text-slate-400">No items in this filter.</div>`;
+      }
+
+      // =========================================================================
+      // SETTINGS, EXPORT / IMPORT & EVENT WIRING
+      // =========================================================================
+      function updateSettingsUI() {
+        document.getElementById("pool-all").className = `px-3 py-2.5 rounded-xl border text-xs font-bold transition-all ${store.pool === "all" ? "seg-active" : "bg-slate-800/70 border-slate-700 text-slate-400"}`;
+        document.getElementById("pool-core").className = `px-3 py-2.5 rounded-xl border text-xs font-bold transition-all ${store.pool === "core" ? "seg-active" : "bg-slate-800/70 border-slate-700 text-slate-400"}`;
+      }
+
+      function wireEvents() {
+        document.getElementById("nav-home").addEventListener("click", () => {
+          if (currentView !== "hub" && activeRound && activeRound.index < activeRound.items.length) {
+            openConfirm("Return to Home Hub?", "Your current round progress won't be finished, though answered items are already saved.", () => showView("hub"));
+          } else {
+            showView("hub");
+          }
+        });
+
+        document.getElementById("lang-en").addEventListener("click", () => { store.lang = "en"; saveStore(); if (currentView === "hub") renderHub(); });
+        document.getElementById("lang-ro").addEventListener("click", () => { store.lang = "ro"; saveStore(); if (currentView === "hub") renderHub(); });
+
+        document.getElementById("btn-sound").addEventListener("click", () => {
+          store.sound = !store.sound; saveStore();
+          document.getElementById("icon-sound-off").classList.toggle("hidden", store.sound);
+          document.getElementById("icon-sound-on").classList.toggle("hidden", !store.sound);
+        });
+
+        document.getElementById("btn-settings").addEventListener("click", () => {
+          updateSettingsUI();
+          document.getElementById("settings-modal").classList.remove("hidden");
+        });
+        document.getElementById("settings-close").addEventListener("click", () => document.getElementById("settings-modal").classList.add("hidden"));
+
+        document.getElementById("pool-all").addEventListener("click", () => { store.pool = "all"; saveStore(); updateSettingsUI(); if (currentView === "hub") renderHub(); showToast("Pool set to All 47"); });
+        document.getElementById("pool-core").addEventListener("click", () => { store.pool = "core"; saveStore(); updateSettingsUI(); if (currentView === "hub") renderHub(); showToast("Pool set to Core 45"); });
+
+        document.getElementById("btn-export").addEventListener("click", () => {
+          const d = new Date();
+          const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          const blob = new Blob([JSON.stringify(store, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url; a.download = `pisu-geo-progress-${stamp}.json`; a.click();
+          URL.revokeObjectURL(url);
+          showToast("Progress exported!");
+        });
+
+        document.getElementById("input-import").addEventListener("change", e => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(String(reader.result));
+              if (!parsed || typeof parsed.items !== "object") throw new Error("Invalid file");
+              store = { lang: parsed.lang === "ro" ? "ro" : "en", pool: parsed.pool === "core" ? "core" : "all", sound: !!parsed.sound, items: parsed.items };
+              saveStore(); updateSettingsUI(); if (currentView === "hub") renderHub();
+              showToast("Progress imported successfully!");
+            } catch (err) {
+              showToast("Invalid progress JSON file.");
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = "";
+        });
+
+        document.getElementById("btn-reset-all").addEventListener("click", () => {
+          openConfirm("Reset all progress?", "This clears every saved mastery badge and weak spot on this device.", () => {
+            store.items = {}; saveStore();
+            document.getElementById("settings-modal").classList.add("hidden");
+            renderHub(); showToast("All progress reset.");
+          });
+        });
+
+        document.getElementById("confirm-cancel").addEventListener("click", () => { confirmCallback = null; document.getElementById("confirm-modal").classList.add("hidden"); });
+        document.getElementById("confirm-ok").addEventListener("click", () => {
+          document.getElementById("confirm-modal").classList.add("hidden");
+          if (confirmCallback) { const fn = confirmCallback; confirmCallback = null; fn(); }
+        });
+
+        document.getElementById("btn-review-weak").addEventListener("click", startWeakReview);
+
+        // Map controls
+        document.getElementById("zoom-in").addEventListener("click", () => svg && svg.transition().duration(220).call(zoomBehavior.scaleBy, 1.5));
+        document.getElementById("zoom-out").addEventListener("click", () => svg && svg.transition().duration(220).call(zoomBehavior.scaleBy, 1 / 1.5));
+        document.getElementById("zoom-reset").addEventListener("click", () => svg && svg.transition().duration(350).call(zoomBehavior.transform, d3.zoomIdentity));
+        document.getElementById("btn-autozoom").addEventListener("click", () => {
+          autoZoom = !autoZoom;
+          document.getElementById("autozoom-dot").className = autoZoom ? "mt-1 w-1.5 h-1.5 rounded-full bg-sky-400" : "mt-1 w-1.5 h-1.5 rounded-full bg-slate-600";
+          if (autoZoom && activeRound?.type === "map" && activeRound.mode !== "clues") focusTargetOnMap(activeRound.items[activeRound.index]?.country);
+        });
+
+        document.getElementById("guess-form").addEventListener("submit", e => {
+          e.preventDefault();
+          if (!activeRound || activeRound.type !== "map") return;
+          if (activeRound.transitioning) { advanceRound(); return; }
+          const raw = document.getElementById("guess-input").value.trim();
+          if (!raw) return;
+          const item = activeRound.items[activeRound.index];
+          const answers = activeRound.mode === "capitals" ? capitalAnswers(item.country) : countryAnswers(item.country);
+          if (matchesAny(raw, answers)) resolveMapItem(4 - activeRound.triesLeft);
+          else handleWrongMapGuess(normalize(raw));
+        });
+
+        document.getElementById("btn-hint").addEventListener("click", () => {
+          if (!activeRound || activeRound.type !== "map" || activeRound.transitioning) return;
+          const item = activeRound.items[activeRound.index];
+          const target = activeRound.mode === "capitals" ? displayCapital(item.country) : displayCountry(item.country);
+          activeRound.hintLevel++;
+          const hb = document.getElementById("hint-box");
+          hb.classList.remove("hidden");
+          if (activeRound.hintLevel === 1) {
+            const reg = REGIONS.find(r => r.id === item.country.region);
+            hb.textContent = `Region: ${reg.full[store.lang]} · Starts with "${target[0]}"`;
+          } else {
+            hb.textContent = `Pattern: ${target.split("").map((ch, i) => ch === " " ? "  " : i === 0 ? ch : "_").join(" ")} (${target.replace(/\s+/g, "").length} letters)`;
+          }
+        });
+
+        document.getElementById("btn-skip").addEventListener("click", () => { if (activeRound?.type === "map" && !activeRound.transitioning) resolveMapItem("fail"); });
+        document.getElementById("map-retry").addEventListener("click", ensureMapLoaded);
+        document.getElementById("map-back-hub").addEventListener("click", () => { document.getElementById("map-loader").classList.add("hidden"); showView("hub"); });
+
+        // Card controls
+        document.getElementById("card-submit").addEventListener("click", submitCard);
+        document.getElementById("card-skip").addEventListener("click", () => { if (activeRound?.type === "card" && !activeRound.transitioning) resolveCardItem("fail"); });
+
+        // Summary controls
+        document.querySelectorAll(".sum-filter").forEach(btn => {
+          btn.addEventListener("click", () => {
+            summaryFilter = btn.dataset.filter;
+            document.querySelectorAll(".sum-filter").forEach(b => b.classList.toggle("seg-active", b.dataset.filter === summaryFilter));
+            renderSummaryList();
+          });
+        });
+
+        document.getElementById("sum-replay-not1").addEventListener("click", () => {
+          const items = activeRound.rows.filter(r => r.status !== 1).map(r => r.item);
+          if (!items.length) return;
+          if (activeRound.type === "map") startMapRound(activeRound.mode, activeRound.regionId, `${activeRound.title} (Replay)`, items);
+          else { activeRound.items = items; activeRound.index = 0; activeRound.rows = []; document.getElementById("summary-modal").classList.add("hidden"); loadCardQuestion(); }
+        });
+
+        document.getElementById("sum-retry-missed").addEventListener("click", () => {
+          const items = activeRound.rows.filter(r => r.status === "fail").map(r => r.item);
+          if (!items.length) return;
+          if (activeRound.type === "map") startMapRound(activeRound.mode, activeRound.regionId, `${activeRound.title} (Missed)`, items);
+          else { activeRound.items = items; activeRound.index = 0; activeRound.rows = []; document.getElementById("summary-modal").classList.add("hidden"); loadCardQuestion(); }
+        });
+
+        document.getElementById("sum-inspect").addEventListener("click", () => {
+          document.getElementById("summary-modal").classList.add("hidden");
+          document.getElementById("prompt-dock").classList.add("hidden");
+          document.getElementById("inspect-bar").classList.remove("hidden");
+        });
+        document.getElementById("inspect-summary").addEventListener("click", () => {
+          document.getElementById("inspect-bar").classList.add("hidden");
+          document.getElementById("summary-modal").classList.remove("hidden");
+        });
+        document.getElementById("inspect-hub").addEventListener("click", () => showView("hub"));
+
+        document.getElementById("sum-hub").addEventListener("click", () => { document.getElementById("summary-modal").classList.add("hidden"); showView("hub"); });
+        document.getElementById("sum-go-next").addEventListener("click", () => { document.getElementById("summary-modal").classList.add("hidden"); showView("hub"); computeRecommended().action(); });
+        document.getElementById("sum-keep-practicing").addEventListener("click", () => document.getElementById("sum-mastered-banner").classList.add("hidden"));
+
+        // Global Esc & Enter support
+        window.addEventListener("keydown", e => {
+          if (e.key === "Escape") {
+            document.getElementById("settings-modal").classList.add("hidden");
+            document.getElementById("confirm-modal").classList.add("hidden");
+          } else if (e.key === "Enter" && currentView === "card" && document.getElementById("summary-modal").classList.contains("hidden")) {
+            const q = activeRound?.items[activeRound.index]?.q;
+            if (activeRound?.transitioning || (q && q.kind !== "mcq")) { e.preventDefault(); submitCard(); }
+          }
+        });
+      }
+
+      // BOOT
+      loadStore();
+      document.getElementById("icon-sound-off").classList.toggle("hidden", store.sound);
+      document.getElementById("icon-sound-on").classList.toggle("hidden", !store.sound);
+      wireEvents();
+      showView("hub");
+    })();
+  </script>
+</body>
+</html>
